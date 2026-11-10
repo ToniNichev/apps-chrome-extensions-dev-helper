@@ -62,6 +62,31 @@ Paste one of these into the corresponding field in the dashboard's Permissions t
 >
 > All rules and captured data stay on your device — this extension doesn't collect, transmit, or sell any data. See the privacy policy for details.
 
+## Listing copy v2 (draft, Nov 2026) — leads with the CORS-free API client
+
+Why: the most searched-for thing this extension does is let a browser page call any API without CORS errors — together with the swissdev.tools HTTP client that's "a Postman-like client in a tab, no account". v1 led with rewrite/proxy/mock rules, which few people search for. Every claim below stays inside the permission justifications above (reviewers compare them). Paste into the Dashboard after checking lengths.
+
+**Short description** (132 max — this one is 129):
+> Call any API from your browser without CORS errors, and rewrite, mock or proxy requests while you debug. No account, no tracking.
+
+**Detailed description:**
+> **Test any API from your browser — no CORS errors, no account.**
+>
+> Dev Helper pairs with the free HTTP client at swissdev.tools: a Postman-like tool that runs in a browser tab, with tabs, environments ({{variables}}), GraphQL, tests and "Run all". Browsers block a web page from reading another site's API unless that API allows it (CORS); with Dev Helper installed, swissdev.tools sends your request through the extension instead — so any API works, including localhost and internal dev servers, and cookies and Set-Cookie headers come through too.
+>
+> On any site you're developing against, it also lets you:
+>
+> - **Rewrite** URLs and override request/response headers (Chrome's declarativeNetRequest engine).
+> - **Mock** API responses locally — test error states, empty states or an unreleased API shape without a backend.
+> - **Proxy** matching traffic through a server you choose.
+> - **Inject** a CSS stylesheet into matching pages.
+> - **Watch** for a matching request — a webhook landing, an intermittent 500 — and get a desktop notification.
+> - **Profile** which domains are taking the most request time.
+>
+> **Private by design:** your rules and captured data stay on your device. The extension collects, transmits and sells nothing, has no account, and runs no remote code. The swissdev.tools relay only answers swissdev.tools itself.
+
+Length check before pasting: `printf %s "<text>" | wc -m`.
+
 ## Assets still needed before submission
 
 - [x] Screenshot, 1280×800, 24-bit PNG (no alpha): `store-assets/screenshot-mock-rules.png`. Rendered from the real, currently-shipping `popup.html`/`popup.css`/`popup.js` (a `chrome.*` shim feeds it sample Mock Rules data — see the render pipeline for how) — replaces an earlier version made before several restyle commits, which had drifted out of sync with the actual UI. Still not a live capture, so swap for one once you've clicked through the extension yourself, or add more (e.g. Profiling tab with live data) alongside it.
