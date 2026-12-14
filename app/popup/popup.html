@@ -55,6 +55,18 @@
 						<div class="domain-list" id="domainList"></div>
 					</div>
 				</div>
+				<div class="domain-card">
+					<div class="domain-head">
+						<h3>Requests</h3>
+						<p>What Profiling captured, newest first, with the headers and body as sent (cookies included; memory only, gone when Chrome stops the extension). <strong>HTTP tool</strong> opens one in swissdev.tools to edit and resend; <strong>cURL</strong> copies it as a command.</p>
+					</div>
+					<div class="request-filter-row">
+						<input type="search" id="requestFilter" placeholder="Filter by URL or method" aria-label="Filter requests">
+						<label class="request-api-only"><input type="checkbox" id="requestApiOnly" checked> fetch / XHR only</label>
+					</div>
+					<div class="empty-state" id="requestEmpty">Start Profiling, then use the page: its requests show up here.</div>
+					<div class="request-list" id="requestList"></div>
+				</div>
 				<div class="hover-panel is-hidden" id="profileHoverPanel" role="dialog" aria-label="Domain details">
 					<div class="hover-panel-title" id="profileHoverTitle"></div>
 					<div class="hover-panel-grid" id="profileHoverGrid"></div>

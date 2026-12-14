@@ -79,6 +79,53 @@ function wireGlobalEvents() {
 		saveAndRender();
 	});
 	document.getElementById("clearWatchdogMatchesButton").addEventListener("click", handleWatchdogMatchesClear);
+	document.getElementById("requestFilter").addEventListener("input", function() { renderRequestList(true); });
+	document.getElementById("requestApiOnly").addEventListener("change", function() { renderRequestList(true); });
+	document.getElementById("requestList").addEventListener("click", handleRequestAction);
+	document.getElementById("watchdogMatchList").addEventListener("click", handleRequestAction);
+}
+
+/* "HTTP tool" and "cURL" on a captured request (Profiling's list) or a
+   Watchdog match. The worker holds the headers and body; it opens the
+   HTTP tool itself, or hands back the curl command to copy. */
+async function handleRequestAction(event) {
+	const button = event.target.closest("[data-req-action]");
+	if (!button) {
+		return;
+	}
+	const row = button.closest("[data-request-id]");
+	const message = {
+		requestId: row.dataset.requestId,
+		method: row.dataset.method,
+		url: row.dataset.url
+	};
+	if (button.dataset.reqAction === "open") {
+		message.type = "RUNTIME_OPEN_IN_HTTP_TOOL";
+		const response = await sendRuntimeMessage(message);
+		if (!response || !response.ok) {
+			flashButton(button, "Gone");
+		}
+		return;
+	}
+	message.type = "RUNTIME_GET_CURL";
+	const response = await sendRuntimeMessage(message);
+	if (!response || !response.ok) {
+		flashButton(button, "Gone");
+		return;
+	}
+	try {
+		await navigator.clipboard.writeText(response.curl);
+		flashButton(button, "Copied");
+	} catch (error) {
+		flashButton(button, "Failed");
+	}
+}
+
+function flashButton(button, text) {
+	const original = button.dataset.label || button.textContent;
+	button.dataset.label = original;
+	button.textContent = text;
+	window.setTimeout(function() { button.textContent = original; }, 1200);
 }
 
 function handleTabClick(event) {
@@ -149,6 +196,50 @@ function renderProfiling() {
 	profilingPanel.classList.toggle("is-recording", profile.enabled);
 
 	renderDomainChart(requestList);
+	renderRequestList(false);
+}
+
+/* Redrawn only when something in it changed: the popup refreshes every
+   second, and replacing the rows under the pointer would eat clicks. */
+const REQUEST_LIST_MAX = 150;
+let requestListSignature = "";
+function renderRequestList(force) {
+	const profile = runtimeState && runtimeState.profile ? runtimeState.profile : { requests: {} };
+	const filter = document.getElementById("requestFilter").value.trim().toLowerCase();
+	const apiOnly = document.getElementById("requestApiOnly").checked;
+	const all = Object.values(profile.requests || {}).sort(function(a, b) {
+		return (b.timeStampStart || 0) - (a.timeStampStart || 0);
+	});
+	const rows = all.filter(function(r) {
+		if (apiOnly && r.type !== "xmlhttprequest") {
+			return false;
+		}
+		return !filter || (r.method + " " + r.url).toLowerCase().indexOf(filter) !== -1;
+	}).slice(0, REQUEST_LIST_MAX);
+
+	const signature = filter + "|" + apiOnly + "|" + rows.map(function(r) { return r.requestId + ":" + (r.statusCode || ""); }).join(",");
+	if (!force && signature === requestListSignature) {
+		return;
+	}
+	requestListSignature = signature;
+
+	document.getElementById("requestEmpty").classList.toggle("is-hidden", rows.length > 0);
+	document.getElementById("requestEmpty").textContent = all.length ? "No captured request matches." : "Start Profiling, then use the page: its requests show up here.";
+	document.getElementById("requestList").innerHTML = rows.map(function(r) {
+		const status = r.statusCode ? String(r.statusCode) : "…";
+		const statusClass = r.statusCode >= 400 ? " is-error" : (r.statusCode ? "" : " is-pending");
+		const ms = r.timeStampEnd && r.timeStampStart ? Math.round(r.timeStampEnd - r.timeStampStart) + "ms" : "";
+		return [
+			'<div class="request-row" data-request-id="' + escapeHtml(r.requestId) + '" data-method="' + escapeHtml(r.method) + '" data-url="' + escapeHtml(r.url) + '">',
+			'<span class="request-method">' + escapeHtml(r.method) + "</span>",
+			'<span class="request-status' + statusClass + '">' + escapeHtml(status) + "</span>",
+			'<span class="request-url" title="' + escapeHtml(r.url) + '">' + escapeHtml(r.url) + "</span>",
+			'<span class="request-ms">' + escapeHtml(ms) + "</span>",
+			'<button type="button" class="request-btn" data-req-action="open" title="Open in the swissdev.tools HTTP tool, to edit and resend">HTTP tool ↗</button>',
+			'<button type="button" class="request-btn" data-req-action="curl" title="Copy as a curl command">cURL</button>',
+			"</div>"
+		].join("");
+	}).join("");
 }
 
 function renderWatchdogMatches() {
@@ -166,11 +257,12 @@ function renderWatchdogMatches() {
 	list.innerHTML = watchdog.matches.map(function(match) {
 		const time = match.timeStamp ? new Date(match.timeStamp).toLocaleTimeString() : "";
 		return [
-			'<div class="watchdog-match-row">',
+			'<div class="watchdog-match-row" data-request-id="' + escapeHtml(match.requestId || "") + '" data-method="' + escapeHtml(match.method || "GET") + '" data-url="' + escapeHtml(match.url || "") + '">',
 			'<span class="watchdog-match-time">' + escapeHtml(time) + "</span>",
 			'<span class="watchdog-match-rule">' + escapeHtml(match.ruleName) + "</span>",
 			'<span class="watchdog-match-detail">' + escapeHtml(match.method || "") + " " + escapeHtml(String(match.statusCode || "")) + "</span>",
 			'<span class="watchdog-match-url" title="' + escapeHtml(match.url || "") + '">' + escapeHtml(match.url || "") + "</span>",
+			'<button type="button" class="request-btn" data-req-action="open" title="Open in the swissdev.tools HTTP tool — with its headers and body if Profiling was on">HTTP tool ↗</button>',
 			"</div>"
 		].join("");
 	}).join("");
@@ -434,10 +526,16 @@ function renderMockRule(rule) {
 			["PATCH", "PATCH"],
 			["DELETE", "DELETE"]
 		]),
+		renderSelectField("Applies to", "scope", rule.scope || "page", [
+			["page", "The page’s fetch() / XHR"],
+			["network", "Every request (scripts, CSS, images…)"]
+		]),
 		renderTextField("Status Code", "status", rule.status),
 		renderTextareaField("Response Headers", "responseHeaders", rule.responseHeaders),
 		renderTextareaField("Response Body", "responseBody", rule.responseBody),
-		'<p class="hint full-span">Set a <code>content-type</code> line in Response Headers (e.g. <code>content-type: application/json</code>) to control how the body is interpreted. Mocking intercepts the page’s own <code>fetch()</code> calls directly; it does not use declarativeNetRequest.</p>',
+		rule.scope === "network"
+			? '<p class="hint full-span"><strong>Every request:</strong> Chrome answers any matching request — a script, stylesheet, image, font, iframe or fetch — with the body, as a <code>data:</code> URL. Only the <code>content-type</code> line of Response Headers is used; the status is always 200 and other headers are dropped. Top-level page loads are left alone. Needs a Match URL regex.</p>'
+			: '<p class="hint full-span">Set a <code>content-type</code> line in Response Headers (e.g. <code>content-type: application/json</code>) to control how the body is interpreted. Mocking intercepts the page’s own <code>fetch()</code> and XHR calls directly, so the status and every header apply. For scripts, styles or images, choose <strong>Every request</strong>.</p>',
 		renderRuleIssues(issues),
 		"</div>",
 		"</article>"
@@ -575,6 +673,12 @@ function handleRuleFieldInput(event) {
 		}
 	}
 
+	// the mock's scope changes which fields apply and what its hint says: redraw that list
+	if (ruleType === "mock" && fieldName === "scope" && event.type === "change") {
+		saveAndRender();
+		return;
+	}
+
 	persistState().then(function() {
 		renderValidationSummary();
 	});
@@ -690,6 +794,7 @@ function createMockRule() {
 		matchUrl: "",
 		regexFlags: "gi",
 		method: "ANY",
+		scope: "page",
 		status: "200",
 		responseHeaders: "content-type: application/json",
 		responseBody: "{}"

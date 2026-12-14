@@ -16,10 +16,10 @@ Paste one of these into the corresponding field in the dashboard's Permissions t
 > Used to save the user's rewrite/proxy/mock/script rules and settings locally via `chrome.storage.local`, so their configuration persists across browser sessions. Nothing is synced or transmitted off-device.
 
 **webRequest**
-> Used read-only to capture request timing, method, type, and status for the extension's network profiling feature, and to read the Set-Cookie response header of requests the user sends through the swissdev.tools relay (fetch() hides that header, so it's the only way to show the user the full response they asked for). The extension does not use webRequest to block, redirect, or modify requests — that's handled separately via declarativeNetRequest.
+> Used read-only to capture request timing, method, type, and status for the extension's network profiling feature — and, while the user has Profiling on, each request's headers and body, kept in memory so the user can copy a request as a curl command or open it in the swissdev.tools HTTP client to edit and resend (only when they click to) — and to read the Set-Cookie response header of requests the user sends through the swissdev.tools relay (fetch() hides that header, so it's the only way to show the user the full response they asked for). The extension does not use webRequest to block, redirect, or modify requests — that's handled separately via declarativeNetRequest.
 
 **declarativeNetRequest**
-> Used to apply the URL-rewrite and header-override rules the user defines, via Chrome's built-in declarative rule engine, so live traffic can be redirected or have headers modified for testing. Also used to attach a Cookie header the user entered to a request they send through the swissdev.tools relay (fetch() can't set that header itself), via a short-lived session rule scoped to that single request and removed as soon as it completes.
+> Used to apply the URL-rewrite and header-override rules the user defines, via Chrome's built-in declarative rule engine, so live traffic can be redirected or have headers modified for testing, and Mock rules the user sets to "Every request", which answer a matching script, stylesheet, image or API call with the response they wrote (a redirect to a data: URL). Also used to attach a Cookie header the user entered to a request they send through the swissdev.tools relay (fetch() can't set that header itself), via a short-lived session rule scoped to that single request and removed as soon as it completes.
 
 **proxy**
 > Used to apply a PAC script compiled from the user's Proxy Rules, so requests matching a rule's URL pattern are routed through the proxy server they configured for that rule, while everything else continues direct.
@@ -53,10 +53,10 @@ Paste one of these into the corresponding field in the dashboard's Permissions t
 >
 > - **Rewrite** URLs and override request/response headers, compiled into Chrome's declarativeNetRequest engine.
 > - **Proxy** matching traffic through a server you configure.
-> - **Mock** API responses locally by intercepting fetch() calls — no backend required to test error states, empty states, or unreleased API shapes.
+> - **Mock** API responses locally by intercepting fetch() and XHR calls — or any script, stylesheet or image — with no backend required to test error states, empty states, or unreleased API shapes.
 > - **Inject** a CSS stylesheet into matching pages — an absolute URL or a bundled extension asset.
 > - **Watch** for a matching request completing — a webhook landing, an intermittent error — and get a desktop notification the moment it happens, without babysitting the Network tab.
-> - **Profile** which domains are consuming the most cumulative request time.
+> - **Profile** which domains are consuming the most cumulative request time, and copy any captured request as cURL or open it in the swissdev.tools HTTP client to edit and resend.
 >
 > Works standalone on any site you're developing against. It also pairs with [swissdev.tools](https://swissdev.tools) — a free collection of browser-based dev tools (JSON, JWT, HTTP client, and more) from the same developer — relaying that site's requests past CORS and mixed-content restrictions when you're testing against your own local or dev servers.
 >
@@ -99,7 +99,7 @@ Length check before pasting: `printf %s "<text>" | wc -m`.
 
 Two different zips, for two different destinations — do not swap them:
 
-- `scripts/build-store-zip.sh` builds `dist/swissdev-tools-dev-helper-v<version>.zip`, the **manual-install** file linked from swissdev.tools/extension/. Its manifest keeps the `key` field, which is what pins every "Load unpacked" install to the same fixed extension id (`mfdphgpfndgjojkpmmppglgkfmiilgbh`) — `assets/dev-helper-relay.js` on swissdev.tools hardcodes that id, and needs every manual-install user to land on it, not just whoever built the zip.
+- `scripts/build-store-zip.sh` builds `dist/swissdev-tools-dev-helper-v<version>.zip`, the **manual-install** file linked from swissdev.tools/extension/. Its manifest keeps the `key` field, which is what pins every "Load unpacked" install (of this zip, or of the repo itself) to the same fixed extension id (`mfdphgpfndgjojkpmmppglgkfmiilgbh`) — `assets/dev-helper-relay.js` on swissdev.tools talks to that id as well as the Store's (since Dec 2026; before that only the Store's, so manual installs never reached the relay), which is also how a build is tested against the live site before Store review.
 - `scripts/build-cws-submission-zip.sh` builds `dist/swissdev-tools-dev-helper-v<version>-cws-submission.zip` — **this is the one to upload to the Chrome Web Store Developer Dashboard.** The Store rejects any manifest containing a `key` field outright ("key field is not allowed in manifest"), so this script copies `manifest.json`, strips just that field with `jq`, and zips the result; everything else is identical to the manual-install zip.
 
 Once the Store listing is live, `dev-helper-relay.js`'s `EXTENSION_ID` should move to whatever id the Store assigns at publish, and the manual-install flow (and the `key` field itself) can retire.

@@ -41,8 +41,10 @@ const WATCHDOG_NOTIFY_COOLDOWN_MS = 5000;
 
 /* 2 = relayed requests carry a Cookie header (see withRelayCookie()) and
    return Set-Cookie. swissdev.tools reads this from DEV_HELPER_PING to
-   tell users whether the cookies they entered will actually be sent. */
-const EXTERNAL_API_VERSION = 2;
+   tell users whether the cookies they entered will actually be sent.
+   3 = a captured request can be handed to the HTTP tool
+   (DEV_HELPER_TAKE_REQUEST, see openInHttpTool()). */
+const EXTERNAL_API_VERSION = 3;
 const ALLOWED_EXTERNAL_ORIGINS = ["https://swissdev.tools"];
 const THEME_STORAGE_KEY = "sdtTheme";
 const ALLOWED_THEMES = ["dark", "terminal", "light", "nord", "gruvbox", "synthwave", "slate", "solarized-light", "github-light", "one-light", "high-contrast", "paper"];
@@ -68,6 +70,36 @@ const RELAY_COOKIE_RULE_BASE_ID = 900000;
 let relayCookieRuleSeq = 0;
 const RELAY_SET_COOKIE_TTL_MS = 60000;
 
+/* "Open in HTTP tool": the popup asks for a captured request to be opened
+   at swissdev.tools/http/#dh=<token>; that page then takes the request
+   (as a curl command) with DEV_HELPER_TAKE_REQUEST. Kept in
+   chrome.storage.session — memory only, never on disk, and it survives
+   this worker being stopped between the click and the page asking. Each
+   token works once and expires after HANDOFF_TTL_MS. The request itself
+   is never put in the URL: it can carry cookies and tokens. */
+const HTTP_TOOL_URL = "https://swissdev.tools/http/";
+const HANDOFF_PREFIX = "handoff:";
+const HANDOFF_TTL_MS = 5 * 60 * 1000;
+
+/* Request bodies kept for "Open in HTTP tool" / "Copy as cURL" while
+   Profiling is on — bigger ones are dropped rather than cut, since half a
+   JSON body is no use to resend. */
+const CAPTURE_BODY_MAX = 256 * 1024;
+
+/* Headers the browser adds on its own: resending them from the HTTP tool
+   is either impossible (fetch() refuses to set them) or just noise. */
+const CURL_SKIP_HEADERS = /^(host|connection|content-length|accept-encoding|origin|referer|user-agent|priority|upgrade-insecure-requests|keep-alive|te|trailer|transfer-encoding|sec-.*|proxy-.*)$/i;
+
+/* Mock rules with scope "network" are declarativeNetRequest session rules
+   that redirect a match to a data: URL, so they answer any request —
+   scripts, stylesheets, images, fonts — not only the page's fetch()/XHR.
+   Session rules, apart from the dynamic ones in dnr.js, so a mock Chrome
+   refuses can't stop the rewrite rules from applying. Rebuilt on every
+   start (bootstrap) since Chrome drops session rules on restart. */
+const NETWORK_MOCK_RULE_BASE_ID = 5000000;
+const NETWORK_MOCK_TYPES = ["sub_frame", "stylesheet", "script", "image", "font", "object", "xmlhttprequest", "media", "other"];
+let networkMockStatus = { ruleCount: 0, skippedRules: [], lastError: null };
+
 bootstrap();
 
 chrome.runtime.onInstalled.addListener(function() {
@@ -89,6 +121,7 @@ chrome.storage.onChanged.addListener(function(changes, areaName) {
 	syncAndStoreDynamicRules(cachedState).catch(function(error) {
 		console.error("Failed to sync dynamic rules after storage change", error);
 	});
+	syncNetworkMockRules(cachedState);
 	pushMockRulesToOpenTabs();
 });
 
@@ -126,6 +159,16 @@ chrome.runtime.onMessageExternal.addListener(function(message, sender, sendRespo
 			sendResponse({
 				ok: false,
 				error: error && error.message ? error.message : "Proxy fetch failed."
+			});
+		});
+		return true;
+	}
+
+	if (message.type === "DEV_HELPER_TAKE_REQUEST") {
+		takeHandoff(message.token).then(sendResponse).catch(function(error) {
+			sendResponse({
+				ok: false,
+				error: error && error.message ? error.message : "Could not hand the request over."
 			});
 		});
 		return true;
@@ -339,7 +382,22 @@ chrome.webRequest.onBeforeRequest.addListener(function(details) {
 	trackRequestStart(details);
 }, {
 	urls: ["<all_urls>"]
-});
+}, ["requestBody"]);
+
+/* The headers as sent, Cookie included ("extraHeaders"), so a captured
+   request can be resent as it was. Only while Profiling is on, and only in
+   memory, like the rest of the capture. */
+chrome.webRequest.onSendHeaders.addListener(function(details) {
+	if (details.tabId === -1 || !cachedState.config.profilingEnabled || !requestsById[details.requestId]) {
+		return;
+	}
+
+	requestsById[details.requestId].requestHeaders = (details.requestHeaders || []).map(function(h) {
+		return [h.name, h.value || ""];
+	});
+}, {
+	urls: ["<all_urls>"]
+}, ["requestHeaders", "extraHeaders"]);
 
 chrome.webRequest.onResponseStarted.addListener(function(details) {
 	if (details.tabId === -1 || !cachedState.config.profilingEnabled) {
@@ -409,6 +467,7 @@ async function bootstrap() {
 	recompileMatchers(cachedState);
 	applyProxyPacScript(cachedState.proxyRules);
 	await syncAndStoreDynamicRules(cachedState);
+	await syncNetworkMockRules(cachedState);
 	// watchdogMatches/matchCount reset to empty on every service worker
 	// restart (in-memory only, like requestsById) — resync the toolbar
 	// badge so it doesn't keep showing a stale count from before the
@@ -444,6 +503,14 @@ async function handleMessage(message) {
 				data: buildRuntimeState()
 			};
 
+		case "RUNTIME_OPEN_IN_HTTP_TOOL":
+			return openInHttpTool(message);
+
+		case "RUNTIME_GET_CURL": {
+			const curl = buildCurl(capturedRequest(message));
+			return curl ? { ok: true, curl: curl } : { ok: false, error: "That request is no longer captured." };
+		}
+
 		case "RUNTIME_GET_MOCK_RULES":
 			return {
 				ok: true,
@@ -462,11 +529,14 @@ function buildRuntimeState() {
 	return {
 		state: cachedState,
 		capabilities: CAPABILITIES,
-		dnrStatus: dnrStatus,
+		dnrStatus: Object.assign({}, dnrStatus, {
+			skippedRules: (dnrStatus.skippedRules || []).concat(networkMockStatus.skippedRules)
+		}),
 		proxyStatus: proxyStatus,
+		networkMockStatus: networkMockStatus,
 		profile: {
 			enabled: cachedState.config.profilingEnabled,
-			requests: requestsById
+			requests: profileForPopup()
 		},
 		watchdog: {
 			matches: watchdogMatches,
@@ -528,7 +598,8 @@ function trackRequestStart(details) {
 		method: details.method,
 		type: details.type,
 		tabId: details.tabId,
-		timeStampStart: details.timeStamp
+		timeStampStart: details.timeStamp,
+		requestBody: readRequestBody(details.requestBody)
 	};
 
 	trimProfileRecords();
@@ -553,7 +624,10 @@ function getActiveScriptRulesForUrl(url) {
 
 function recompileMatchers(state) {
 	compiledScriptMatchers = compileMatchers(state.scriptRules);
-	compiledMockMatchers = compileMatchers(state.mockRules);
+	// network-scoped mocks are declarativeNetRequest rules (syncNetworkMockRules), not the page interceptor's
+	compiledMockMatchers = compileMatchers((state.mockRules || []).filter(function(rule) {
+		return rule.scope !== "network";
+	}));
 	compiledWatchdogMatchers = compileMatchers(state.watchdogRules);
 }
 
@@ -654,7 +728,8 @@ function recordWatchdogMatch(rule, details) {
 		method: details.method,
 		statusCode: details.statusCode,
 		url: details.url,
-		timeStamp: details.timeStamp
+		timeStamp: details.timeStamp,
+		requestId: details.requestId // to open it in the HTTP tool, with its headers if Profiling captured them
 	};
 
 	watchdogMatches.unshift(match);
@@ -744,3 +819,256 @@ function compileMatcher(pattern, flags) {
 	};
 }
 
+
+/* ── Captured requests: Copy as cURL, Open in HTTP tool ── */
+
+/* The popup redraws from RUNTIME_GET_STATE every second or so; headers and
+   bodies stay here and only travel when a request is actually opened. */
+function profileForPopup() {
+	const out = {};
+	Object.keys(requestsById).forEach(function(id) {
+		const r = requestsById[id];
+		out[id] = {
+			requestId: r.requestId,
+			url: r.url,
+			method: r.method,
+			type: r.type,
+			tabId: r.tabId,
+			timeStampStart: r.timeStampStart,
+			timeStampFirstByte: r.timeStampFirstByte,
+			timeStampEnd: r.timeStampEnd,
+			statusCode: r.statusCode,
+			blocking: r.blocking,
+			captured: Boolean(r.requestHeaders)
+		};
+	});
+	return out;
+}
+
+/* webRequest gives a form post as parsed fields and anything else as raw
+   bytes; both come back as the text the HTTP tool's body takes. A file
+   upload, or a body over CAPTURE_BODY_MAX, is left out. */
+function readRequestBody(body) {
+	if (!body || body.error) {
+		return null;
+	}
+	try {
+		if (body.formData) {
+			const pairs = [];
+			Object.keys(body.formData).forEach(function(key) {
+				(body.formData[key] || []).forEach(function(value) {
+					pairs.push(encodeURIComponent(key) + "=" + encodeURIComponent(value));
+				});
+			});
+			const text = pairs.join("&");
+			return text.length <= CAPTURE_BODY_MAX ? { text: text, form: true } : null;
+		}
+		if (body.raw && body.raw.length) {
+			if (body.raw.some(function(part) { return !part.bytes; })) {
+				return null;
+			}
+			const size = body.raw.reduce(function(total, part) { return total + part.bytes.byteLength; }, 0);
+			if (size > CAPTURE_BODY_MAX) {
+				return null;
+			}
+			const bytes = new Uint8Array(size);
+			let offset = 0;
+			body.raw.forEach(function(part) {
+				bytes.set(new Uint8Array(part.bytes), offset);
+				offset += part.bytes.byteLength;
+			});
+			return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), form: false };
+		}
+	} catch (error) {
+		// not UTF-8 text (an image upload, protobuf…): nothing the HTTP tool could edit anyway
+	}
+	return null;
+}
+
+/* The captured request if Profiling saw it; otherwise just its method and
+   URL (a Watchdog match while Profiling was off), which still opens. */
+function capturedRequest(message) {
+	const found = message && message.requestId ? requestsById[message.requestId] : null;
+	if (found) {
+		return found;
+	}
+	if (message && /^https?:\/\//i.test(String(message.url || ""))) {
+		return { url: String(message.url), method: String(message.method || "GET").toUpperCase() };
+	}
+	return null;
+}
+
+function shellQuote(value) {
+	return "'" + String(value).replace(/'/g, "'\\''") + "'";
+}
+
+/* The same shape Chrome DevTools' "Copy as cURL" makes, which the HTTP tool
+   (and a terminal) already read: Cookie goes in -b, a form body or any
+   other body in --data-raw. */
+function buildCurl(request) {
+	if (!request || !request.url) {
+		return null;
+	}
+	const method = String(request.method || "GET").toUpperCase();
+	const parts = ["curl " + shellQuote(request.url)];
+	const body = request.requestBody && request.requestBody.text;
+	if (method !== "GET" && !(method === "POST" && body)) {
+		parts.push("-X " + method);
+	}
+	(request.requestHeaders || []).forEach(function(pair) {
+		const name = pair[0];
+		if (CURL_SKIP_HEADERS.test(name)) {
+			return;
+		}
+		if (name.toLowerCase() === "cookie") {
+			parts.push("-b " + shellQuote(pair[1]));
+			return;
+		}
+		parts.push("-H " + shellQuote(name + ": " + pair[1]));
+	});
+	if (body && method !== "GET" && method !== "HEAD") {
+		parts.push("--data-raw " + shellQuote(body));
+	}
+	return parts.join(" \\\n  ");
+}
+
+function randomToken() {
+	const bytes = crypto.getRandomValues(new Uint8Array(18));
+	return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function openInHttpTool(message) {
+	const curl = buildCurl(capturedRequest(message));
+	if (!curl) {
+		return { ok: false, error: "That request is no longer captured." };
+	}
+	await dropExpiredHandoffs();
+	const token = randomToken();
+	await chrome.storage.session.set({ [HANDOFF_PREFIX + token]: { curl: curl, at: Date.now() } });
+	await chrome.tabs.create({ url: HTTP_TOOL_URL + "#dh=" + token });
+	return { ok: true };
+}
+
+async function takeHandoff(token) {
+	if (!/^[A-Za-z0-9_-]{16,64}$/.test(String(token || ""))) {
+		return { ok: false, error: "Bad token." };
+	}
+	const key = HANDOFF_PREFIX + token;
+	const stored = await chrome.storage.session.get(key);
+	const entry = stored[key];
+	await chrome.storage.session.remove(key); // once only, whatever happens next
+	if (!entry || Date.now() - entry.at > HANDOFF_TTL_MS) {
+		return { ok: false, error: "That request was already opened, or it expired." };
+	}
+	return { ok: true, curl: entry.curl };
+}
+
+async function dropExpiredHandoffs() {
+	const all = await chrome.storage.session.get(null);
+	const now = Date.now();
+	const stale = Object.keys(all).filter(function(key) {
+		return key.indexOf(HANDOFF_PREFIX) === 0 && (!all[key] || now - all[key].at > HANDOFF_TTL_MS);
+	});
+	if (stale.length) {
+		await chrome.storage.session.remove(stale);
+	}
+}
+
+/* ── Network-scoped mock rules (see NETWORK_MOCK_RULE_BASE_ID) ── */
+
+function mockContentType(rawHeaders) {
+	let type = "text/plain;charset=utf-8";
+	String(rawHeaders || "").split("\n").forEach(function(line) {
+		const at = line.indexOf(":");
+		if (at > 0 && line.slice(0, at).trim().toLowerCase() === "content-type") {
+			type = line.slice(at + 1).trim().replace(/[\s,]/g, "") || type;
+		}
+	});
+	return type;
+}
+
+function utf8ToBase64(text) {
+	const bytes = new TextEncoder().encode(String(text || ""));
+	let binary = "";
+	for (let i = 0; i < bytes.length; i += 0x8000) {
+		binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+	}
+	return btoa(binary);
+}
+
+function buildNetworkMockRules(state) {
+	const rules = [];
+	const skipped = [];
+	(state.mockRules || []).forEach(function(rule, index) {
+		if (!rule || !rule.active || rule.scope !== "network") {
+			return;
+		}
+		if (!rule.matchUrl) {
+			skipped.push({ ruleId: rule.name || rule.id, reason: "A network mock needs a Match URL regex — without one it would answer every request." });
+			return;
+		}
+		try {
+			new RegExp(rule.matchUrl, rule.regexFlags || "");
+		} catch (error) {
+			skipped.push({ ruleId: rule.name || rule.id, reason: "Match URL regex is invalid." });
+			return;
+		}
+		const condition = {
+			regexFilter: rule.matchUrl,
+			isUrlFilterCaseSensitive: !String(rule.regexFlags || "").includes("i"),
+			resourceTypes: NETWORK_MOCK_TYPES
+		};
+		if (rule.method && rule.method !== "ANY") {
+			condition.requestMethods = [rule.method.toLowerCase()];
+		}
+		rules.push({
+			id: NETWORK_MOCK_RULE_BASE_ID + index,
+			priority: 2, // over a rewrite rule matching the same URL
+			action: {
+				type: "redirect",
+				redirect: { url: "data:" + mockContentType(rule.responseHeaders) + ";base64," + utf8ToBase64(rule.responseBody) }
+			},
+			condition: condition,
+			_name: rule.name || rule.id
+		});
+	});
+	return { rules: rules, skipped: skipped };
+}
+
+/* All at once first; if Chrome refuses the set, one by one, so a single bad
+   rule is named in Runtime Health and the rest still apply. */
+async function syncNetworkMockRules(state) {
+	const built = buildNetworkMockRules(state);
+	const skipped = built.skipped.slice();
+	let lastError = null;
+	try {
+		const existing = await chrome.declarativeNetRequest.getSessionRules();
+		const removeRuleIds = existing.filter(function(rule) {
+			return rule.id >= NETWORK_MOCK_RULE_BASE_ID && rule.id < NETWORK_MOCK_RULE_BASE_ID + 100000;
+		}).map(function(rule) { return rule.id; });
+		const clean = built.rules.map(function(rule) {
+			const copy = Object.assign({}, rule);
+			delete copy._name;
+			return copy;
+		});
+		try {
+			await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: removeRuleIds, addRules: clean });
+		} catch (error) {
+			await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: removeRuleIds });
+			for (let i = 0; i < clean.length; i++) {
+				try {
+					await chrome.declarativeNetRequest.updateSessionRules({ addRules: [clean[i]] });
+				} catch (oneError) {
+					skipped.push({ ruleId: built.rules[i]._name, reason: "Chrome refused this network mock: " + (oneError && oneError.message ? oneError.message : "unknown error") });
+				}
+			}
+		}
+	} catch (error) {
+		lastError = error && error.message ? error.message : "Could not apply network mocks.";
+	}
+	networkMockStatus = {
+		ruleCount: built.rules.length - (skipped.length - built.skipped.length),
+		skippedRules: skipped,
+		lastError: lastError
+	};
+}

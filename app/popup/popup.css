@@ -1121,3 +1121,21 @@ input[data-field="proxyLocation"] {
 .app-footer a:hover {
 	text-decoration: underline;
 }
+
+/* ── Profiling → Requests: captured requests, each with "HTTP tool ↗" and "cURL" ── */
+.request-filter-row { display: flex; align-items: center; gap: 10px; margin: 12px 0 8px; }
+.request-filter-row input[type="search"] { flex: 1; min-width: 0; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--input-bg); color: var(--ink); font-size: 12px; }
+.request-api-only { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.request-list { display: grid; gap: 3px; max-height: 320px; overflow-y: auto; }
+.request-row { display: grid; grid-template-columns: 54px 34px minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; font-size: 12px; background: rgba(var(--accent-2-rgb), 0.05); }
+.request-row:hover { background: rgba(var(--accent-2-rgb), 0.12); }
+.request-method { font-weight: 700; color: var(--accent-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.request-status { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--success); }
+.request-status.is-error { color: var(--danger); }
+.request-status.is-pending { color: var(--muted); }
+.request-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.request-ms { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.request-btn { padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.request-btn:hover { border-color: rgba(var(--accent-rgb), 0.45); color: var(--accent); background: rgba(var(--accent-rgb), 0.10); }
+.watchdog-match-row { grid-template-columns: auto auto auto minmax(0, 1fr) auto; }
+.watchdog-match-row .request-btn { justify-self: end; }

@@ -2,7 +2,7 @@
 
 > **Canonical version:** https://swissdev.tools/privacy/ — this file is kept for developers browsing the source, but the hosted page is the one linked from the Chrome Web Store listing and is authoritative if the two ever drift.
 
-_Last updated: 2026-09-29_
+_Last updated: 2026-12-14_
 
 SwissDev.tools Dev Helper is a developer tool for profiling network requests, and configuring proxy, rewrite, mock, and script-injection rules while you browse. This policy explains what the extension does and does not do with your data.
 
@@ -14,17 +14,17 @@ SwissDev.tools Dev Helper is a developer tool for profiling network requests, an
 
 ## What SwissDev.tools Dev Helper stores, and where
 
-All configuration you create (rewrite rules, proxy rules, mock rules, script rules) and all data captured while profiling is stored using `chrome.storage.local`, which keeps it **only on your own device**, tied to your Chrome profile. Nothing in that storage is synced to Google, uploaded to a server, or accessible to the developer.
+All configuration you create (rewrite rules, proxy rules, mock rules, script rules) is stored using `chrome.storage.local`, which keeps it **only on your own device**, tied to your Chrome profile. Nothing in that storage is synced to Google, uploaded to a server, or accessible to the developer.
 
-Profiling data (request URLs, methods, status codes, and timings) is held in memory in the extension's background service worker only for the current browser session, and is cleared when you clear the profile, disable profiling, or close the browser. It is never written to a file or sent anywhere.
+Profiling data (request URLs, methods, status codes, and timings, plus each request's headers as sent — cookies and `Authorization` included — and its body, up to 256 KB) is held in memory in the extension's background service worker only while Chrome keeps it running, and is cleared when you clear the profile, restart profiling, or close the browser. It is never written to a file, and it leaves that memory only when you ask: **cURL** copies one request to your clipboard, and **HTTP tool** opens it on swissdev.tools (see below).
 
 ## How each permission is used
 
 | Permission | What it's for |
 |---|---|
 | `storage` | Save your rules and settings locally via `chrome.storage.local`, as described above. |
-| `webRequest` | Read request metadata (URL, method, timing, status) to power the Profiling tab, and the `Set-Cookie` header of responses to requests you send through the swissdev.tools relay (see below). Used read-only; SwissDev.tools Dev Helper does not use `webRequest` to block or modify traffic. |
-| `declarativeNetRequest` | Apply the URL-rewrite and header-override rules you define, using Chrome's built-in rule engine (no request bodies are read or altered by the extension itself). Also attaches a `Cookie` header you entered on swissdev.tools to that one relayed request, via a temporary rule removed as soon as the request completes. |
+| `webRequest` | Read request metadata (URL, method, timing, status), and while Profiling is on each request's headers and body, to power the Profiling tab and its Copy as cURL / Open in HTTP tool buttons, and the `Set-Cookie` header of responses to requests you send through the swissdev.tools relay (see below). Used read-only; SwissDev.tools Dev Helper does not use `webRequest` to block or modify traffic. |
+| `declarativeNetRequest` | Apply the URL-rewrite and header-override rules you define, using Chrome's built-in rule engine (no request bodies are altered by the extension itself), and the Mock rules you set to "Every request", which answer a matching request with the response you wrote. Also attaches a `Cookie` header you entered on swissdev.tools to that one relayed request, via a temporary rule removed as soon as the request completes. |
 | `proxy` | Apply the proxy configuration you define in the Proxy Rules tab. |
 | `tabs` | Identify which tab a rule applies to, and deliver script/mock rules to the right page. |
 | `notifications` | Show a desktop notification when a Watchdog rule you defined matches a completed request, so you don't have to keep the Network tab open. |
@@ -38,9 +38,11 @@ If you configure a proxy rule, SwissDev.tools Dev Helper routes matching traffic
 
 swissdev.tools (`https://swissdev.tools/*`, and no other site) can ask the extension to make a network request on its behalf, and to be told which theme it's currently displaying so the extension's own popup can match it. This exists so swissdev.tools's own browser-based tools can reach `localhost` and other CORS-restricted servers you're developing against — the request is made directly from the extension to the URL swissdev.tools provides, with no third-party server in between, and the response is returned straight back to the page. That includes the response's `Set-Cookie` headers, which browsers hide from ordinary requests — the extension reads them via `webRequest` only for requests made through this relay, so the page can show you the full response. Nothing about this exchange is logged, stored, or sent anywhere else.
 
+The other direction: when you click **HTTP tool** on a captured request in the extension's popup, the extension opens `https://swissdev.tools/http/` in a new tab with a random one-time code, and that page asks the extension for the request (as a curl command) with it. The request goes from the extension to that page inside your own browser — it is not sent to any server, and it is not put in the address bar. The code works once and expires after 5 minutes. The HTTP tool then keeps the request like any request you type there: in your browser's local storage.
+
 ## Mock rules
 
-Mock rules intercept `fetch()` calls made by pages you visit and return a response you define, entirely inside your browser. No network request is made for a matched call, and the mock rule data never leaves your device.
+Mock rules intercept `fetch()` and XHR calls made by pages you visit and return a response you define, entirely inside your browser. A rule set to "Every request" uses Chrome's declarativeNetRequest instead, so it can also answer scripts, stylesheets, images and fonts. Either way no network request is made for a matched call, and the mock rule data never leaves your device.
 
 ## Changes to this policy
 

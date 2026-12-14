@@ -5,8 +5,9 @@
 # manifest.json's "key" field (the Store rejects any manifest that has one).
 # This zip keeps that field: it's what pins every "Load unpacked" install
 # to the same fixed extension id (mfdphgpfndgjojkpmmppglgkfmiilgbh), which
-# swissdev.tools/assets/dev-helper-relay.js's hardcoded EXTENSION_ID relies
-# on to work for every manual-install user, not just whoever built the zip.
+# swissdev.tools/assets/dev-helper-relay.js talks to (alongside the Store's
+# id, in EXTENSION_IDS) — for every manual-install user, and for an unpacked
+# build being tested against the live site before Store review.
 #
 # Packages only the files the MV3 manifest actually references, leaving the
 # legacy MV2 reference files (assets/, markups/, background.html) out of it.

@@ -134,6 +134,7 @@ function normalizeMockRule(rule) {
 		matchUrl: source.matchUrl || "",
 		regexFlags: normalizeRegexFlags(source.regexFlags || ""),
 		method: source.method || "ANY",
+		scope: source.scope === "network" ? "network" : "page", // network: a declarativeNetRequest redirect that answers any request type (service-worker.js syncNetworkMockRules)
 		status: source.status || "200",
 		responseHeaders: source.responseHeaders || "",
 		responseBody: source.responseBody || ""
