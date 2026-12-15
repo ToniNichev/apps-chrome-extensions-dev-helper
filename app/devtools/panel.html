@@ -8,8 +8,12 @@
 </head>
 <body>
 	<header class="bar">
-		<input type="search" id="filter" placeholder="Filter by URL, method or status" spellcheck="false" autocomplete="off">
-		<label class="check" title="Only fetch() / XHR calls, and anything answering with JSON"><input type="checkbox" id="apiOnly" checked> API only</label>
+		<nav class="views" id="views">
+			<button type="button" data-view="requests" class="is-active">Requests</button>
+			<button type="button" data-view="health" title="Checks the captured requests for duplicates, N+1 calls, slow or failing endpoints, heavy payloads, caching and leaked tokens">Health <span class="badge" id="healthCount" hidden></span></button>
+		</nav>
+		<input type="search" id="filter" class="requests-only" placeholder="Filter by URL, method or status" spellcheck="false" autocomplete="off">
+		<label class="check requests-only" title="Only fetch() / XHR calls, and anything answering with JSON"><input type="checkbox" id="apiOnly" checked> API only</label>
 		<label class="check" title="Keep the list when the page reloads or navigates"><input type="checkbox" id="preserve"> Keep on reload</label>
 		<button type="button" id="clear">Clear</button>
 		<span class="count" id="count"></span>
@@ -58,6 +62,15 @@
 		</section>
 	</main>
 
+	<section class="health" id="health" hidden>
+		<div class="health-head">
+			<span id="healthSummary"></span>
+			<button type="button" id="copyReport" title="Copy the findings as Markdown, for an issue or a pull request. Token values are left out.">Copy report</button>
+		</div>
+		<div id="findings"></div>
+	</section>
+
+	<script src="./health.js"></script>
 	<script src="./panel.js"></script>
 </body>
 </html>

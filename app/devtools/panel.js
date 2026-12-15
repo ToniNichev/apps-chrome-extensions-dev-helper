@@ -24,6 +24,10 @@
 	let pane = "response";
 	let diffA = null; // { row, label, text }
 	let filterTimer = 0;
+	let view = "requests";
+	let pageUrl = "";
+	let findings = [];
+	let healthTimer = 0;
 
 	const $ = function(id) { return document.getElementById(id); };
 
@@ -59,12 +63,29 @@
 		store.listeners.push(function(kind, value) {
 			if (kind === "add") {
 				addRow(value);
-			} else if (kind === "navigated" && !$("preserve").checked) {
-				clearRows();
+			} else if (kind === "navigated") {
+				pageUrl = String(value || pageUrl);
+				if (!$("preserve").checked) {
+					clearRows();
+				}
 			}
+			scheduleHealth();
 		});
 		updateCount();
+		scheduleHealth();
 	};
+
+	// the inspected page, so the token check can tell its own site from third parties
+	try {
+		chrome.devtools.inspectedWindow.eval("location.href", function(result) {
+			if (typeof result === "string" && !pageUrl) {
+				pageUrl = result;
+				scheduleHealth();
+			}
+		});
+	} catch (error) {
+		// no inspectedWindow (tests): the token check then skips third-party hosts
+	}
 	if (window.sdtStore) {
 		window.sdtAttach(window.sdtStore);
 	}
@@ -466,7 +487,125 @@
 		}
 	}
 
+	/* ── Health view (checks in health.js) ── */
+
+	// A page loading fires hundreds of requests: re-check once things settle.
+	function scheduleHealth() {
+		window.clearTimeout(healthTimer);
+		healthTimer = window.setTimeout(runHealth, 500);
+	}
+
+	function runHealth() {
+		findings = window.SDTHealth ? SDTHealth.run(rows.map(function(row) { return row.entry; }), { pageUrl: pageUrl }) : [];
+		const serious = findings.filter(function(f) { return f.severity !== "low"; }).length;
+		$("healthCount").textContent = String(serious || findings.length);
+		$("healthCount").hidden = findings.length === 0;
+		$("healthCount").style.opacity = serious ? "" : "0.6";
+		if (view === "health") {
+			renderHealth();
+		}
+	}
+
+	function el(tag, className, text) {
+		const node = document.createElement(tag);
+		if (className) {
+			node.className = className;
+		}
+		if (text !== undefined) {
+			node.textContent = text;
+		}
+		return node;
+	}
+
+	function renderHealth() {
+		const box = $("findings");
+		box.textContent = "";
+		const counts = { high: 0, medium: 0, low: 0 };
+		findings.forEach(function(f) { counts[f.severity]++; });
+		$("healthSummary").textContent = rows.length
+			? plural(rows.length, "request") + " checked: " + counts.high + " high, " + counts.medium + " medium, " + counts.low + " low. Checked in this panel only; nothing is sent anywhere."
+			: "No requests yet. Reload the page with DevTools open, use it a little, then look here.";
+		$("copyReport").disabled = !rows.length;
+		if (rows.length && !findings.length) {
+			box.appendChild(el("p", "all-clear", "No issues found in these requests."));
+			return;
+		}
+		findings.forEach(function(f) {
+			const card = el("article", "finding sev-" + f.severity);
+			const title = el("h3");
+			title.appendChild(el("span", "sev", f.severity));
+			title.appendChild(el("span", "", f.title));
+			card.appendChild(title);
+			card.appendChild(el("p", "", f.detail));
+			const fix = el("p", "fix");
+			fix.appendChild(el("strong", "", "Fix: "));
+			fix.appendChild(document.createTextNode(f.fix));
+			card.appendChild(fix);
+			if (f.note) {
+				card.appendChild(el("p", "note", f.note));
+			}
+			const list = el("ul");
+			f.entries.forEach(function(entry) {
+				const item = el("li");
+				const link = el("button", "", entry.request.method + " " + SDTHealth.safeUrl(entry.request.url) + "  ·  " + (entry.response.status || "failed") + "  ·  " + Math.round(entry.time || 0) + " ms");
+				link.type = "button";
+				link.title = "Show this request";
+				link.addEventListener("click", function() { showRequest(entry); });
+				item.appendChild(link);
+				list.appendChild(item);
+			});
+			if (f.more) {
+				list.appendChild(el("li", "more", "… and " + f.more + " more"));
+			}
+			card.appendChild(list);
+			box.appendChild(card);
+		});
+	}
+
+	function plural(n, word) {
+		return n + " " + word + (n === 1 ? "" : "s");
+	}
+
+	function setView(name) {
+		view = name;
+		document.body.classList.toggle("view-health", name === "health");
+		$("health").hidden = name !== "health";
+		Array.prototype.forEach.call($("views").children, function(button) {
+			button.classList.toggle("is-active", button.dataset.view === name);
+		});
+		if (name === "health") {
+			runHealth();
+		}
+	}
+
+	// From a finding to the request: the filters are cleared if they hide it.
+	function showRequest(entry) {
+		const row = rows.find(function(r) { return r.entry === entry; });
+		if (!row) {
+			return;
+		}
+		setView("requests");
+		if (row.tr.hidden) {
+			$("filter").value = "";
+			$("apiOnly").checked = false;
+			refilter();
+		}
+		select(row);
+		row.tr.scrollIntoView({ block: "center" });
+	}
+
 	/* ── Wiring ── */
+	$("views").addEventListener("click", function(event) {
+		const button = event.target.closest("button[data-view]");
+		if (button) {
+			setView(button.dataset.view);
+		}
+	});
+	$("copyReport").addEventListener("click", function() {
+		const text = SDTHealth.report(findings, { pageUrl: pageUrl, count: rows.length });
+		const copied = copyText(text);
+		say(copied ? "Report copied." : "Copy failed.", !copied);
+	});
 	document.querySelector(".actions").addEventListener("click", function(event) {
 		const button = event.target.closest("button[data-act]");
 		if (button && !button.disabled) {
@@ -486,7 +625,10 @@
 		filterTimer = window.setTimeout(refilter, 120);
 	});
 	$("apiOnly").addEventListener("change", refilter);
-	$("clear").addEventListener("click", clearRows);
+	$("clear").addEventListener("click", function() {
+		clearRows();
+		runHealth();
+	});
 	$("dClose").addEventListener("click", closeDetail);
 	$("diffAClear").addEventListener("click", function() {
 		diffA = null;

@@ -123,6 +123,151 @@ button.link:hover {
 	color: var(--danger);
 }
 
+/* ── Requests / Health switch ── */
+.views {
+	display: inline-flex;
+	gap: 2px;
+	padding: 2px;
+	border-radius: 6px;
+	background: var(--input-bg);
+}
+
+.views button {
+	border: 0;
+	background: none;
+	color: var(--muted);
+}
+
+.views button.is-active {
+	background: var(--panel-strong);
+	color: var(--ink);
+}
+
+.badge {
+	display: inline-block;
+	min-width: 16px;
+	margin-left: 2px;
+	padding: 0 4px;
+	border-radius: 8px;
+	background: rgba(var(--danger-rgb), 0.2);
+	color: var(--danger);
+	font-size: 11px;
+	text-align: center;
+}
+
+.badge[hidden],
+body.view-health .requests-only,
+body.view-health .split {
+	display: none;
+}
+
+/* ── Health view ── */
+.health {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: 8px 12px 16px;
+}
+
+.health[hidden] {
+	display: none;
+}
+
+.health-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 8px;
+	color: var(--muted);
+}
+
+.health-head button {
+	margin-left: auto;
+}
+
+.finding {
+	margin-bottom: 10px;
+	padding: 8px 12px;
+	border: 1px solid var(--line);
+	border-left: 3px solid var(--muted);
+	border-radius: 6px;
+	background: var(--panel);
+}
+
+.finding.sev-high { border-left-color: var(--danger); }
+.finding.sev-medium { border-left-color: var(--warning); }
+.finding.sev-low { border-left-color: var(--accent-2); }
+
+.finding h3 {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin: 0 0 4px;
+	font-size: 13px;
+	font-weight: 600;
+	word-break: break-word;
+}
+
+.sev {
+	flex: none;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.sev-high .sev { color: var(--danger); }
+.sev-medium .sev { color: var(--warning); }
+.sev-low .sev { color: var(--accent-2); }
+
+.finding p {
+	margin: 4px 0;
+	max-width: 900px;
+}
+
+.finding .fix strong {
+	color: var(--success);
+}
+
+.finding .note {
+	color: var(--muted);
+	font-style: italic;
+}
+
+.finding ul {
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.finding li button {
+	display: block;
+	max-width: 100%;
+	padding: 1px 0;
+	border: 0;
+	background: none;
+	color: var(--accent-2);
+	font: 11px/1.5 'JetBrains Mono', ui-monospace, monospace;
+	text-align: left;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.finding li button:hover {
+	text-decoration: underline;
+}
+
+.finding .more {
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.all-clear {
+	margin: 24px;
+	color: var(--success);
+	text-align: center;
+}
+
 /* ── List and detail side by side ── */
 .split {
 	flex: 1;
