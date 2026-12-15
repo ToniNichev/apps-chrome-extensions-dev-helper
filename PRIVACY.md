@@ -18,6 +18,8 @@ All configuration you create (rewrite rules, proxy rules, mock rules, script rul
 
 Profiling data (request URLs, methods, status codes, and timings, plus each request's headers as sent — cookies and `Authorization` included — and its body, up to 256 KB) is held in memory in the extension's background service worker only while Chrome keeps it running, and is cleared when you clear the profile, restart profiling, or close the browser. It is never written to a file, and it leaves that memory only when you ask: **cURL** copies one request to your clipboard, and **HTTP tool** opens it on swissdev.tools (see below).
 
+The **SwissDev panel in Chrome DevTools** shows the requests of the tab DevTools is open on, with their headers and bodies — responses included. It reads them through Chrome's DevTools API (`chrome.devtools.network`), which needs no permission and works only while DevTools is open. A response body is read only when you select that request. Everything stays in the panel's memory and is gone when DevTools closes; nothing is written to a file or sent anywhere unless you press one of its buttons: **Copy cURL** copies the request to your clipboard, and **HTTP tool**, **JSON**, **JWT** and **Diff with A** open it on swissdev.tools (see below).
+
 ## How each permission is used
 
 | Permission | What it's for |
@@ -38,7 +40,9 @@ If you configure a proxy rule, SwissDev.tools Dev Helper routes matching traffic
 
 swissdev.tools (`https://swissdev.tools/*`, and no other site) can ask the extension to make a network request on its behalf, and to be told which theme it's currently displaying so the extension's own popup can match it. This exists so swissdev.tools's own browser-based tools can reach `localhost` and other CORS-restricted servers you're developing against — the request is made directly from the extension to the URL swissdev.tools provides, with no third-party server in between, and the response is returned straight back to the page. That includes the response's `Set-Cookie` headers, which browsers hide from ordinary requests — the extension reads them via `webRequest` only for requests made through this relay, so the page can show you the full response. Nothing about this exchange is logged, stored, or sent anywhere else.
 
-The other direction: when you click **HTTP tool** on a captured request in the extension's popup, the extension opens `https://swissdev.tools/http/` in a new tab with a random one-time code, and that page asks the extension for the request (as a curl command) with it. The request goes from the extension to that page inside your own browser — it is not sent to any server, and it is not put in the address bar. The code works once and expires after 5 minutes. The HTTP tool then keeps the request like any request you type there: in your browser's local storage.
+The other direction: when you click **HTTP tool** on a captured request in the extension's popup, the extension opens `https://swissdev.tools/http/` in a new tab with a random one-time code, and that page asks the extension for the request (as a curl command) with it. The request goes from the extension to that page inside your own browser — it is not sent to any server, and it is not put in the address bar. The code works once and expires after 5 minutes. The HTTP tool then keeps the request like any request you type there: in your browser's local storage. A request sent from the DevTools panel's **HTTP tool** button goes the same way.
+
+The panel's **JSON**, **JWT** and **Diff with A** buttons work the same way: the extension opens `https://swissdev.tools/json/`, `/jwt/` or `/diff/` with a one-time code, and that page asks the extension for the body (up to 3 MB), the token, or the two bodies to compare. Each code works only on the tool it was made for. Those tools then keep what they received like anything you paste into them: in your browser's local storage.
 
 ## Mock rules
 

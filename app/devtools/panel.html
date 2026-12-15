@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>SwissDev</title>
+	<link rel="stylesheet" href="../shared/theme.css">
+	<link rel="stylesheet" href="./panel.css">
+</head>
+<body>
+	<header class="bar">
+		<input type="search" id="filter" placeholder="Filter by URL, method or status" spellcheck="false" autocomplete="off">
+		<label class="check" title="Only fetch() / XHR calls, and anything answering with JSON"><input type="checkbox" id="apiOnly" checked> API only</label>
+		<label class="check" title="Keep the list when the page reloads or navigates"><input type="checkbox" id="preserve"> Keep on reload</label>
+		<button type="button" id="clear">Clear</button>
+		<span class="count" id="count"></span>
+		<span class="diff-a" id="diffA" hidden>
+			<span class="diff-a-label">Diff A:</span> <span id="diffALabel"></span>
+			<button type="button" class="link" id="diffAClear" title="Forget Diff A">&times;</button>
+		</span>
+		<span class="status" id="status" role="status" aria-live="polite"></span>
+	</header>
+
+	<main class="split" id="split">
+		<section class="list" id="list">
+			<table>
+				<thead>
+					<tr><th class="c-method">Method</th><th class="c-status">Status</th><th class="c-name">Name</th><th class="c-type">Type</th><th class="c-size">Size</th><th class="c-time">Time</th></tr>
+				</thead>
+				<tbody id="rows"></tbody>
+			</table>
+			<p class="empty" id="empty">Requests show up here as the page makes them. Reload the page to see the ones it made before DevTools opened.</p>
+		</section>
+
+		<section class="detail" id="detail" hidden>
+			<div class="detail-head">
+				<span class="method" id="dMethod"></span>
+				<span class="code" id="dStatus"></span>
+				<span class="url" id="dUrl"></span>
+				<button type="button" class="link close" id="dClose" title="Close (Esc)">&times;</button>
+			</div>
+			<div class="actions">
+				<button type="button" data-act="http" title="Open this request in a new HTTP tool tab, to edit and resend it">HTTP tool &#8599;</button>
+				<button type="button" data-act="curl" title="Copy the request as a curl command">Copy cURL</button>
+				<button type="button" data-act="json" id="aJson">JSON &#8599;</button>
+				<button type="button" data-act="diffA" title="Keep this body, to compare another one with it">Set as Diff A</button>
+				<button type="button" data-act="diffB" id="aDiffB" disabled>Diff with A &#8599;</button>
+				<span class="jwt" id="jwtBox" hidden>
+					<select id="jwtPick" aria-label="Token to open"></select>
+					<button type="button" data-act="jwt">JWT &#8599;</button>
+				</span>
+			</div>
+			<nav class="subtabs" id="subtabs">
+				<button type="button" data-pane="response" class="is-active">Response</button>
+				<button type="button" data-pane="request">Request</button>
+				<button type="button" data-pane="headers">Headers</button>
+			</nav>
+			<pre class="pane" id="pane"></pre>
+		</section>
+	</main>
+
+	<script src="./panel.js"></script>
+</body>
+</html>

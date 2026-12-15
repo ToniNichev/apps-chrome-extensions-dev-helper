@@ -1,0 +1,302 @@
+/* The DevTools panel. Colours come from ../shared/theme.css; sizes follow
+   DevTools' own dense Network panel rather than the roomier popup. */
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	display: flex;
+	flex-direction: column;
+	background: var(--bg);
+	color: var(--ink);
+	font: 12px/1.4 system-ui, -apple-system, sans-serif;
+	overflow: hidden;
+}
+
+button,
+input,
+select {
+	font: inherit;
+	color: inherit;
+}
+
+button {
+	padding: 2px 8px;
+	border: 1px solid var(--line-hi);
+	border-radius: 4px;
+	background: var(--panel-strong);
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+button:hover:not(:disabled) {
+	border-color: var(--accent);
+}
+
+button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+button.link {
+	padding: 0 4px;
+	border: 0;
+	background: none;
+	color: var(--muted);
+	font-size: 15px;
+	line-height: 1;
+}
+
+button.link:hover {
+	color: var(--ink);
+}
+
+/* ── Toolbar ── */
+.bar {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 4px 8px;
+	border-bottom: 1px solid var(--line);
+	background: var(--panel);
+	flex-wrap: wrap;
+}
+
+.bar input[type="search"] {
+	width: 240px;
+	padding: 2px 6px;
+	border: 1px solid var(--line-hi);
+	border-radius: 4px;
+	background: var(--input-bg);
+}
+
+.check {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.count {
+	color: var(--muted);
+}
+
+.diff-a {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 320px;
+	padding: 1px 2px 1px 8px;
+	border-radius: 10px;
+	background: rgba(var(--accent-rgb), 0.15);
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.diff-a[hidden] {
+	display: none;
+}
+
+.diff-a-label {
+	color: var(--accent);
+	font-weight: 600;
+}
+
+#diffALabel {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.status {
+	margin-left: auto;
+	color: var(--success);
+}
+
+.status.bad {
+	color: var(--danger);
+}
+
+/* ── List and detail side by side ── */
+.split {
+	flex: 1;
+	display: flex;
+	min-height: 0;
+}
+
+.list {
+	flex: 1;
+	min-width: 0;
+	overflow: auto;
+}
+
+.split.has-detail .list {
+	flex: 0 0 42%;
+	border-right: 1px solid var(--line);
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+}
+
+th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	padding: 3px 6px;
+	border-bottom: 1px solid var(--line);
+	background: var(--panel);
+	color: var(--muted);
+	font-weight: 500;
+	text-align: left;
+}
+
+td {
+	padding: 2px 6px;
+	border-bottom: 1px solid var(--line);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+tbody tr {
+	cursor: pointer;
+}
+
+tbody tr:hover {
+	background: var(--panel-strong);
+}
+
+tbody tr.is-selected {
+	background: rgba(var(--accent-2-rgb), 0.18);
+}
+
+.c-method { width: 62px; }
+.c-status { width: 56px; }
+.c-type { width: 76px; }
+.c-size { width: 68px; text-align: right; }
+.c-time { width: 64px; text-align: right; }
+
+/* In the narrow list beside a detail, only what tells requests apart. */
+.split.has-detail .c-type,
+.split.has-detail .c-size {
+	display: none;
+}
+
+td.good { color: var(--success); }
+td.redirect { color: var(--warning); }
+td.bad { color: var(--danger); }
+
+.where {
+	margin-left: 8px;
+	color: var(--muted);
+}
+
+.empty {
+	margin: 24px;
+	color: var(--muted);
+	text-align: center;
+}
+
+/* ── Detail ── */
+.detail {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.detail[hidden] {
+	display: none;
+}
+
+.detail-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 8px;
+	border-bottom: 1px solid var(--line);
+}
+
+.detail-head .method {
+	font-weight: 700;
+}
+
+.detail-head .code {
+	color: var(--muted);
+}
+
+.detail-head .url {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 8px;
+	border-bottom: 1px solid var(--line);
+	flex-wrap: wrap;
+}
+
+.jwt {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.jwt[hidden] {
+	display: none;
+}
+
+.jwt select {
+	max-width: 220px;
+	padding: 1px 4px;
+	border: 1px solid var(--line-hi);
+	border-radius: 4px;
+	background: var(--input-bg);
+}
+
+.subtabs {
+	display: flex;
+	gap: 2px;
+	padding: 0 8px;
+	border-bottom: 1px solid var(--line);
+}
+
+.subtabs button {
+	padding: 4px 10px;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	border-radius: 0;
+	background: none;
+	color: var(--muted);
+}
+
+.subtabs button.is-active {
+	border-bottom-color: var(--accent);
+	color: var(--ink);
+}
+
+.pane {
+	flex: 1;
+	margin: 0;
+	padding: 8px 10px;
+	overflow: auto;
+	font: 12px/1.45 'JetBrains Mono', ui-monospace, monospace;
+	white-space: pre-wrap;
+	word-break: break-word;
+	user-select: text;
+}

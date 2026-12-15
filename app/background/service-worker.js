@@ -43,8 +43,11 @@ const WATCHDOG_NOTIFY_COOLDOWN_MS = 5000;
    return Set-Cookie. swissdev.tools reads this from DEV_HELPER_PING to
    tell users whether the cookies they entered will actually be sent.
    3 = a captured request can be handed to the HTTP tool
-   (DEV_HELPER_TAKE_REQUEST, see openInHttpTool()). */
-const EXTERNAL_API_VERSION = 3;
+   (DEV_HELPER_TAKE_REQUEST, see openInHttpTool()).
+   4 = the DevTools panel can also hand a body or token to the JSON, JWT
+   and Diff tools; DEV_HELPER_TAKE_REQUEST then answers with the tool it
+   was meant for and its data (see sendToTool()). */
+const EXTERNAL_API_VERSION = 4;
 const ALLOWED_EXTERNAL_ORIGINS = ["https://swissdev.tools"];
 const THEME_STORAGE_KEY = "sdtTheme";
 const ALLOWED_THEMES = ["dark", "terminal", "light", "nord", "gruvbox", "synthwave", "slate", "solarized-light", "github-light", "one-light", "high-contrast", "paper"];
@@ -81,14 +84,30 @@ const HTTP_TOOL_URL = "https://swissdev.tools/http/";
 const HANDOFF_PREFIX = "handoff:";
 const HANDOFF_TTL_MS = 5 * 60 * 1000;
 
+/* Where the DevTools panel's "Send to" buttons go (see sendToTool()). The
+   page named in the token's entry is the only one that accepts it, so a
+   JSON body can't turn up in the Diff tool by a mistyped hash. */
+const TOOL_URLS = {
+	http: HTTP_TOOL_URL,
+	json: "https://swissdev.tools/json/",
+	jwt: "https://swissdev.tools/jwt/",
+	diff: "https://swissdev.tools/diff/"
+};
+/* chrome.storage.session holds 10 MB in all; a few handoffs waiting at
+   once must still fit, and anything bigger would make the site's editors
+   crawl anyway. Counted in characters, which is close enough. */
+const HANDOFF_TEXT_MAX = 3 * 1024 * 1024;
+
 /* Request bodies kept for "Open in HTTP tool" / "Copy as cURL" while
    Profiling is on — bigger ones are dropped rather than cut, since half a
    JSON body is no use to resend. */
 const CAPTURE_BODY_MAX = 256 * 1024;
 
 /* Headers the browser adds on its own: resending them from the HTTP tool
-   is either impossible (fetch() refuses to set them) or just noise. */
-const CURL_SKIP_HEADERS = /^(host|connection|content-length|accept-encoding|origin|referer|user-agent|priority|upgrade-insecure-requests|keep-alive|te|trailer|transfer-encoding|sec-.*|proxy-.*)$/i;
+   is either impossible (fetch() refuses to set them) or just noise. The
+   DevTools panel's requests also carry HTTP/2 pseudo-headers (:authority,
+   :path…), which are no header at all. */
+const CURL_SKIP_HEADERS = /^(:.*|host|connection|content-length|accept-encoding|origin|referer|user-agent|priority|upgrade-insecure-requests|keep-alive|te|trailer|transfer-encoding|sec-.*|proxy-.*)$/i;
 
 /* Mock rules with scope "network" are declarativeNetRequest session rules
    that redirect a match to a data: URL, so they answer any request —
@@ -126,7 +145,7 @@ chrome.storage.onChanged.addListener(function(changes, areaName) {
 });
 
 chrome.runtime.onMessage.addListener(function(message, sender, sendResponse) {
-	handleMessage(message).then(function(response) {
+	handleMessage(message, sender).then(function(response) {
 		sendResponse(response);
 	}).catch(function(error) {
 		sendResponse({
@@ -475,7 +494,7 @@ async function bootstrap() {
 	updateWatchdogBadge();
 }
 
-async function handleMessage(message) {
+async function handleMessage(message, sender) {
 	switch (message && message.type) {
 		case "RUNTIME_GET_STATE":
 			return {
@@ -505,6 +524,9 @@ async function handleMessage(message) {
 
 		case "RUNTIME_OPEN_IN_HTTP_TOOL":
 			return openInHttpTool(message);
+
+		case "RUNTIME_SEND_TO_TOOL":
+			return sendToTool(message, sender);
 
 		case "RUNTIME_GET_CURL": {
 			const curl = buildCurl(capturedRequest(message));
@@ -886,8 +908,22 @@ function readRequestBody(body) {
 }
 
 /* The captured request if Profiling saw it; otherwise just its method and
-   URL (a Watchdog match while Profiling was off), which still opens. */
+   URL (a Watchdog match while Profiling was off), which still opens. The
+   DevTools panel sends the request itself (message.request), already in
+   this shape, since it saw the request rather than Profiling. */
 function capturedRequest(message) {
+	const given = message && message.request;
+	if (given && /^https?:\/\//i.test(String(given.url || ""))) {
+		const body = given.requestBody && typeof given.requestBody.text === "string" ? given.requestBody.text : null;
+		return {
+			url: String(given.url),
+			method: String(given.method || "GET").toUpperCase(),
+			requestHeaders: (Array.isArray(given.requestHeaders) ? given.requestHeaders : []).filter(function(pair) {
+				return Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string";
+			}),
+			requestBody: body !== null && body.length <= CAPTURE_BODY_MAX ? { text: body } : null
+		};
+	}
 	const found = message && message.requestId ? requestsById[message.requestId] : null;
 	if (found) {
 		return found;
@@ -942,11 +978,63 @@ async function openInHttpTool(message) {
 	if (!curl) {
 		return { ok: false, error: "That request is no longer captured." };
 	}
+	return storeHandoffAndOpen({ tool: "http", curl: curl });
+}
+
+async function storeHandoffAndOpen(entry) {
 	await dropExpiredHandoffs();
 	const token = randomToken();
-	await chrome.storage.session.set({ [HANDOFF_PREFIX + token]: { curl: curl, at: Date.now() } });
-	await chrome.tabs.create({ url: HTTP_TOOL_URL + "#dh=" + token });
+	entry.at = Date.now();
+	await chrome.storage.session.set({ [HANDOFF_PREFIX + token]: entry });
+	await chrome.tabs.create({ url: TOOL_URLS[entry.tool] + "#dh=" + token });
 	return { ok: true };
+}
+
+/* "Send to HTTP / JSON / JWT / Diff" from the DevTools panel, which has
+   the bodies itself (read with chrome.devtools.network, which only the
+   panel can use) and passes them here only to be stored and opened. */
+async function sendToTool(message, sender) {
+	/* Only the extension's own pages. A content script also reaches this
+	   listener, and it runs on every site: none of them may open
+	   swissdev.tools tabs filled with whatever they like. */
+	const ownPages = chrome.runtime.getURL("");
+	if (!sender || sender.id !== chrome.runtime.id || String(sender.url || "").indexOf(ownPages) !== 0) {
+		return { ok: false, error: "Not allowed." };
+	}
+	const tool = String(message.tool || "");
+	if (!TOOL_URLS[tool]) {
+		return { ok: false, error: "Unknown tool." };
+	}
+	if (tool === "http") {
+		return openInHttpTool(message);
+	}
+	const data = handoffData(tool, message.data || {});
+	if (!data) {
+		return { ok: false, error: "Nothing to send, or it is too big (over " + Math.round(HANDOFF_TEXT_MAX / 1048576) + " MB)." };
+	}
+	return storeHandoffAndOpen({ tool: tool, data: data });
+}
+
+/* Only the fields each tool reads, as strings, within HANDOFF_TEXT_MAX. */
+function handoffData(tool, given) {
+	function text(value, max) {
+		return typeof value === "string" && value.length <= max ? value : null;
+	}
+	const name = text(given.name, 200) || "";
+	if (tool === "json") {
+		const body = text(given.text, HANDOFF_TEXT_MAX);
+		return body ? { text: body, name: name } : null;
+	}
+	if (tool === "jwt") {
+		const token = text(given.text, 64 * 1024);
+		return token ? { text: token.trim() } : null;
+	}
+	if (tool === "diff") {
+		const a = text(given.a, HANDOFF_TEXT_MAX);
+		const b = text(given.b, HANDOFF_TEXT_MAX);
+		return a !== null && b !== null && a.length + b.length <= HANDOFF_TEXT_MAX ? { a: a, b: b } : null;
+	}
+	return null;
 }
 
 async function takeHandoff(token) {
@@ -960,7 +1048,8 @@ async function takeHandoff(token) {
 	if (!entry || Date.now() - entry.at > HANDOFF_TTL_MS) {
 		return { ok: false, error: "That request was already opened, or it expired." };
 	}
-	return { ok: true, curl: entry.curl };
+	// entries from 3.5 had no tool: they were all for the HTTP tool
+	return { ok: true, tool: entry.tool || "http", curl: entry.curl || null, data: entry.data || null };
 }
 
 async function dropExpiredHandoffs() {
