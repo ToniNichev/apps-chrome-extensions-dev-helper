@@ -46,8 +46,10 @@ const WATCHDOG_NOTIFY_COOLDOWN_MS = 5000;
    (DEV_HELPER_TAKE_REQUEST, see openInHttpTool()).
    4 = the DevTools panel can also hand a body or token to the JSON, JWT
    and Diff tools; DEV_HELPER_TAKE_REQUEST then answers with the tool it
-   was meant for and its data (see sendToTool()). */
-const EXTERNAL_API_VERSION = 4;
+   was meant for and its data (see sendToTool()).
+   5 = the panel's AI review can hand its findings to the site's Ask AI
+   (tool "ask", taken on the home page). */
+const EXTERNAL_API_VERSION = 5;
 const ALLOWED_EXTERNAL_ORIGINS = ["https://swissdev.tools"];
 const THEME_STORAGE_KEY = "sdtTheme";
 const ALLOWED_THEMES = ["dark", "terminal", "light", "nord", "gruvbox", "synthwave", "slate", "solarized-light", "github-light", "one-light", "high-contrast", "paper"];
@@ -91,8 +93,13 @@ const TOOL_URLS = {
 	http: HTTP_TOOL_URL,
 	json: "https://swissdev.tools/json/",
 	jwt: "https://swissdev.tools/jwt/",
-	diff: "https://swissdev.tools/diff/"
+	diff: "https://swissdev.tools/diff/",
+	ask: "https://swissdev.tools/",
+	ai: chrome.runtime.getURL("app/devtools/ai.html")
 };
+/* What the site's /ai/ask reads at most: more would be cut off there. */
+const ASK_TEXT_MAX = 6000;
+const ASK_QUESTION_MAX = 1000;
 /* chrome.storage.session holds 10 MB in all; a few handoffs waiting at
    once must still fit, and anything bigger would make the site's editors
    crawl anyway. Counted in characters, which is close enough. */
@@ -184,7 +191,7 @@ chrome.runtime.onMessageExternal.addListener(function(message, sender, sendRespo
 	}
 
 	if (message.type === "DEV_HELPER_TAKE_REQUEST") {
-		takeHandoff(message.token).then(sendResponse).catch(function(error) {
+		takeHandoff(message.token, ["http", "json", "jwt", "diff", "ask"]).then(sendResponse).catch(function(error) {
 			sendResponse({
 				ok: false,
 				error: error && error.message ? error.message : "Could not hand the request over."
@@ -527,6 +534,9 @@ async function handleMessage(message, sender) {
 
 		case "RUNTIME_SEND_TO_TOOL":
 			return sendToTool(message, sender);
+
+		case "RUNTIME_TAKE_HANDOFF":
+			return fromOwnPage(sender) ? takeHandoff(message.token, ["ai"]) : { ok: false, error: "Not allowed." };
 
 		case "RUNTIME_GET_CURL": {
 			const curl = buildCurl(capturedRequest(message));
@@ -997,8 +1007,7 @@ async function sendToTool(message, sender) {
 	/* Only the extension's own pages. A content script also reaches this
 	   listener, and it runs on every site: none of them may open
 	   swissdev.tools tabs filled with whatever they like. */
-	const ownPages = chrome.runtime.getURL("");
-	if (!sender || sender.id !== chrome.runtime.id || String(sender.url || "").indexOf(ownPages) !== 0) {
+	if (!fromOwnPage(sender)) {
 		return { ok: false, error: "Not allowed." };
 	}
 	const tool = String(message.tool || "");
@@ -1013,6 +1022,11 @@ async function sendToTool(message, sender) {
 		return { ok: false, error: "Nothing to send, or it is too big (over " + Math.round(HANDOFF_TEXT_MAX / 1048576) + " MB)." };
 	}
 	return storeHandoffAndOpen({ tool: tool, data: data });
+}
+
+function fromOwnPage(sender) {
+	const ownPages = chrome.runtime.getURL("");
+	return Boolean(sender) && sender.id === chrome.runtime.id && String(sender.url || "").indexOf(ownPages) === 0;
 }
 
 /* Only the fields each tool reads, as strings, within HANDOFF_TEXT_MAX. */
@@ -1034,10 +1048,22 @@ function handoffData(tool, given) {
 		const b = text(given.b, HANDOFF_TEXT_MAX);
 		return a !== null && b !== null && a.length + b.length <= HANDOFF_TEXT_MAX ? { a: a, b: b } : null;
 	}
+	if (tool === "ask") {
+		const body = text(given.text, ASK_TEXT_MAX);
+		const question = text(given.question, ASK_QUESTION_MAX);
+		return body && question ? { text: body, question: question } : null;
+	}
+	if (tool === "ai") {
+		const local = text(given.text, 64 * 1024);
+		const remote = text(given.remote, ASK_TEXT_MAX);
+		return local && remote ? { text: local, remote: remote, page: text(given.page, 2000) || "" } : null;
+	}
 	return null;
 }
 
-async function takeHandoff(token) {
+/* tools: which entries this caller may take. The site never gets the
+   AI review's entry, and the review tab gets nothing else. */
+async function takeHandoff(token, tools) {
 	if (!/^[A-Za-z0-9_-]{16,64}$/.test(String(token || ""))) {
 		return { ok: false, error: "Bad token." };
 	}
@@ -1045,7 +1071,7 @@ async function takeHandoff(token) {
 	const stored = await chrome.storage.session.get(key);
 	const entry = stored[key];
 	await chrome.storage.session.remove(key); // once only, whatever happens next
-	if (!entry || Date.now() - entry.at > HANDOFF_TTL_MS) {
+	if (!entry || Date.now() - entry.at > HANDOFF_TTL_MS || tools.indexOf(entry.tool || "http") === -1) {
 		return { ok: false, error: "That request was already opened, or it expired." };
 	}
 	// entries from 3.5 had no tool: they were all for the HTTP tool

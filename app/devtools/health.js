@@ -521,10 +521,121 @@
 		return lines.join("\n");
 	}
 
+	/* A URL as an AI needs it: the endpoint shape only. Ids, query values
+	   and fragments say nothing about what to fix, and may be personal. */
+	function endpointUrl(url) {
+		const u = parseUrl(url);
+		if (!u) {
+			return String(url).replace(/eyJ[A-Za-z0-9_.-]+/g, "eyJ…");
+		}
+		return endpointOf({ request: { method: "", url: u.toString() } }).trim();
+	}
+
+	/* Host names as stand-ins (app.example, host-2.app.example, site-2.example),
+	   for sending the findings to a server: an internal host name can say more
+	   than the user means to share. The page's own site stays recognisable as
+	   such, so "another site" findings still make sense. Local hosts are kept:
+	   they name nothing, and they explain the dev-server notes. */
+	function hostAliases(findings, pageUrl) {
+		const hosts = new Set();
+		const page = parseUrl(pageUrl);
+		if (page) {
+			hosts.add(page.host);
+		}
+		findings.forEach(function(f) {
+			f.entries.forEach(function(e) {
+				const u = parseUrl(e.request.url);
+				if (u) {
+					hosts.add(u.host);
+				}
+			});
+		});
+		const pageSite = page ? siteOf(page.host) : "";
+		const siteNames = new Map();
+		const map = new Map();
+		let hostCount = 0;
+		function siteAlias(site) {
+			if (!siteNames.has(site)) {
+				siteNames.set(site, site === pageSite ? "app.example" : "site-" + (siteNames.size + (siteNames.has(pageSite) ? 1 : 2)) + ".example");
+			}
+			return siteNames.get(site);
+		}
+		if (pageSite) {
+			siteAlias(pageSite);
+		}
+		hosts.forEach(function(hostWithPort) {
+			const name = hostWithPort.replace(/:\d+$/, "");
+			if (isLocal(name) || /^[\d.]+$/.test(name) && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(name)) {
+				return;
+			}
+			const site = siteOf(name);
+			const alias = name === site ? siteAlias(site) : "host-" + (++hostCount) + "." + siteAlias(site);
+			map.set(name, alias);
+			if (!map.has(site)) {
+				map.set(site, siteAlias(site));
+			}
+		});
+		return map;
+	}
+
+	/* The findings as a model's input: shorter than report() (at most a
+	   few example calls each, endpoint shapes instead of URLs) and cut to
+	   maxChars: dropping example calls first, then the generic fix hints
+	   (the model can suggest fixes itself), then the least severe findings.
+	   options.hideHosts swaps host names for stand-ins. */
+	function aiInput(findings, context, options) {
+		const opts = options || {};
+		const maxChars = opts.maxChars || 5500;
+		const pageUrl = (context && context.pageUrl) || "";
+		const aliases = opts.hideHosts ? hostAliases(findings, pageUrl) : new Map();
+		const names = Array.from(aliases.keys()).sort(function(a, b) { return b.length - a.length; });
+		function scrub(text) {
+			let out = String(text).replace(/https?:\/\/[^\s)"'<>]+/g, endpointUrl);
+			names.forEach(function(name) {
+				out = out.split(name).join(aliases.get(name));
+			});
+			return out;
+		}
+		function build(examples, fixes, severities) {
+			const kept = findings.filter(function(f) { return severities.indexOf(f.severity) !== -1; });
+			const lines = [];
+			if (pageUrl) {
+				lines.push("Page: " + scrub(endpointUrl(pageUrl)));
+			}
+			lines.push("Requests checked: " + ((context && context.count) || 0) + ". Findings: " + kept.length
+				+ (kept.length < findings.length ? " (" + (findings.length - kept.length) + " less severe ones left out)" : "") + ".", "");
+			kept.forEach(function(f, i) {
+				lines.push((i + 1) + ". [" + f.severity + "] " + scrub(f.title), scrub(f.detail));
+				if (fixes) {
+					lines.push("Suggested fix: " + f.fix);
+				}
+				if (f.note) {
+					lines.push("Note: " + f.note);
+				}
+				f.entries.slice(0, examples).forEach(function(e) {
+					lines.push("- " + scrub(e.request.method + " " + endpointUrl(e.request.url)) + " → " + (e.response.status || "failed") + ", " + ms(e.time || 0));
+				});
+				lines.push("");
+			});
+			return lines.join("\n").trim();
+		}
+		const all = ["high", "medium", "low"];
+		const attempts = [[3, true, all], [1, true, all], [1, false, all], [0, false, all], [0, false, ["high", "medium"]], [0, false, ["high"]]];
+		let text = "";
+		for (let i = 0; i < attempts.length; i++) {
+			text = build(attempts[i][0], attempts[i][1], attempts[i][2]);
+			if (text.length <= maxChars) {
+				return text;
+			}
+		}
+		return text.slice(0, maxChars - 15) + "\n…(cut short)";
+	}
+
 	root.SDTHealth = {
 		LIMITS: LIMITS,
 		run: run,
 		report: report,
+		aiInput: aiInput,
 		safeUrl: safeUrl,
 		endpointOf: endpointOf,
 		siteOf: siteOf

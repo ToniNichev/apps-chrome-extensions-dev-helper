@@ -1,0 +1,189 @@
+/* The AI review tab (ai.html). Colours from ../shared/theme.css. */
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 14px/1.55 system-ui, -apple-system, sans-serif;
+}
+
+main {
+	max-width: 860px;
+	margin: 0 auto;
+	padding: 28px 24px 48px;
+}
+
+h1 {
+	margin: 0;
+	font-size: 20px;
+}
+
+h2 {
+	margin: 0 0 4px;
+	font-size: 14px;
+}
+
+.page,
+.muted,
+.caveat,
+.state {
+	color: var(--muted);
+}
+
+.page {
+	margin: 4px 0 0;
+	font: 12px/1.5 'JetBrains Mono', ui-monospace, monospace;
+	word-break: break-all;
+}
+
+.where {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
+	margin: 20px 0;
+}
+
+@media (max-width: 640px) {
+	.where {
+		grid-template-columns: 1fr;
+	}
+}
+
+.option {
+	display: flex;
+	flex-direction: column;
+	padding: 12px 14px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
+.option p {
+	flex: 1;
+	margin: 0 0 10px;
+	font-size: 13px;
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.state {
+	font-size: 12px;
+}
+
+button {
+	padding: 5px 12px;
+	border: 1px solid var(--line-hi);
+	border-radius: 6px;
+	background: var(--panel-strong);
+	color: inherit;
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+	border-color: var(--accent);
+}
+
+button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+button.primary {
+	border-color: var(--accent);
+	background: rgba(var(--accent-rgb), 0.16);
+}
+
+button[hidden],
+section[hidden],
+p[hidden] {
+	display: none;
+}
+
+.answer-box {
+	padding: 14px 18px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
+.answer-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.answer {
+	min-height: 2em;
+}
+
+.answer h3,
+.answer h4,
+.answer h5,
+.answer h6 {
+	margin: 14px 0 4px;
+	font-size: 14px;
+}
+
+.answer p,
+.answer ul,
+.answer ol {
+	margin: 6px 0;
+}
+
+.answer li {
+	margin: 2px 0;
+}
+
+code,
+pre {
+	font: 12.5px/1.5 'JetBrains Mono', ui-monospace, monospace;
+}
+
+:not(pre) > code {
+	padding: 1px 4px;
+	border-radius: 4px;
+	background: var(--input-bg);
+}
+
+pre {
+	margin: 8px 0;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--input-bg);
+	overflow: auto;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.caveat {
+	margin: 12px 0 0;
+	font-size: 12px;
+}
+
+.error {
+	color: var(--danger);
+}
+
+details {
+	margin-top: 20px;
+}
+
+summary {
+	color: var(--muted);
+	cursor: pointer;
+}
+
+details pre {
+	max-height: 320px;
+}

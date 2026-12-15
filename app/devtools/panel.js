@@ -526,6 +526,7 @@
 			? plural(rows.length, "request") + " checked: " + counts.high + " high, " + counts.medium + " medium, " + counts.low + " low. Checked in this panel only; nothing is sent anywhere."
 			: "No requests yet. Reload the page with DevTools open, use it a little, then look here.";
 		$("copyReport").disabled = !rows.length;
+		$("aiReview").disabled = !findings.length;
 		if (rows.length && !findings.length) {
 			box.appendChild(el("p", "all-clear", "No issues found in these requests."));
 			return;
@@ -605,6 +606,19 @@
 		const text = SDTHealth.report(findings, { pageUrl: pageUrl, count: rows.length });
 		const copied = copyText(text);
 		say(copied ? "Report copied." : "Copy failed.", !copied);
+	});
+	/* Two inputs: the full one for the on-device model, and one with host
+	   names swapped for stand-ins, should the user pick SwissDev.tools AI
+	   in the review tab. Nothing is sent from here. */
+	$("aiReview").addEventListener("click", function() {
+		const context = { pageUrl: pageUrl, count: rows.length };
+		sendToTool("ai", {
+			data: {
+				text: SDTHealth.aiInput(findings, context),
+				remote: SDTHealth.aiInput(findings, context, { hideHosts: true }),
+				page: pageUrl ? SDTHealth.safeUrl(pageUrl) : ""
+			}
+		}, "AI review opened in a new tab.");
 	});
 	document.querySelector(".actions").addEventListener("click", function(event) {
 		const button = event.target.closest("button[data-act]");

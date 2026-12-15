@@ -181,7 +181,8 @@ body.view-health .split {
 	color: var(--muted);
 }
 
-.health-head button {
+/* pushes both buttons to the right */
+.health-head #aiReview {
 	margin-left: auto;
 }
 

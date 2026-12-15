@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>AI review · SwissDev</title>
+	<link rel="icon" href="/icons/icon32.png">
+	<link rel="stylesheet" href="../shared/theme.css">
+	<link rel="stylesheet" href="./ai.css">
+</head>
+<body>
+	<main>
+		<header>
+			<h1>AI review of the API health findings</h1>
+			<p class="page" id="page"></p>
+		</header>
+
+		<section class="where">
+			<div class="option">
+				<h2>On this device</h2>
+				<p>Chrome's built-in model reads the findings. Nothing leaves this computer.</p>
+				<div class="row">
+					<button type="button" id="local" class="primary" hidden>Explain</button>
+					<button type="button" id="stop" hidden>Stop</button>
+					<span class="state" id="localState" role="status" aria-live="polite">Checking for Chrome's built-in AI…</span>
+				</div>
+			</div>
+			<div class="option">
+				<h2>SwissDev.tools AI</h2>
+				<p>Opens swissdev.tools and asks its own AI (a Qwen model on the site's server, which keeps nothing). Host names are replaced with stand-ins like <code>app.example</code> first; see what is sent below.</p>
+				<div class="row">
+					<button type="button" id="remote">Ask SwissDev.tools AI &#8599;</button>
+				</div>
+			</div>
+		</section>
+
+		<section class="answer-box" id="answerBox" hidden>
+			<div class="answer-head">
+				<h2>Answer</h2>
+				<button type="button" id="copy">Copy answer</button>
+			</div>
+			<div class="answer" id="answer"></div>
+			<p class="caveat">Written by a small model from the findings alone: a starting point, not a verdict. Check before changing code.</p>
+		</section>
+
+		<p class="error" id="error" role="alert" hidden></p>
+
+		<details>
+			<summary>What the model reads</summary>
+			<p class="muted">On this device:</p>
+			<pre id="inputLocal"></pre>
+			<p class="muted">Sent to SwissDev.tools AI, with this question: <span id="question"></span></p>
+			<pre id="inputRemote"></pre>
+		</details>
+	</main>
+
+	<script src="./ai.js"></script>
+	<script src="./ai-page.js"></script>
+</body>
+</html>
