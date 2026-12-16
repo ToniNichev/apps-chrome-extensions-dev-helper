@@ -28,7 +28,6 @@ The **SwissDev panel in Chrome DevTools** shows the requests of the tab DevTools
 | `webRequest` | Read request metadata (URL, method, timing, status), and while Profiling is on each request's headers and body, to power the Profiling tab and its Copy as cURL / Open in HTTP tool buttons, and the `Set-Cookie` header of responses to requests you send through the swissdev.tools relay (see below). Used read-only; SwissDev.tools Dev Helper does not use `webRequest` to block or modify traffic. |
 | `declarativeNetRequest` | Apply the URL-rewrite and header-override rules you define, using Chrome's built-in rule engine (no request bodies are altered by the extension itself), and the Mock rules you set to "Every request", which answer a matching request with the response you wrote. Also attaches a `Cookie` header you entered on swissdev.tools to that one relayed request, via a temporary rule removed as soon as the request completes. |
 | `proxy` | Apply the proxy configuration you define in the Proxy Rules tab. |
-| `tabs` | Identify which tab a rule applies to, and deliver script/mock rules to the right page. |
 | `notifications` | Show a desktop notification when a Watchdog rule you defined matches a completed request, so you don't have to keep the Network tab open. |
 | `host_permissions: <all_urls>` | SwissDev.tools Dev Helper's whole purpose is letting you apply rules to any site you choose to debug — this permission lets your rules run on whichever site you point them at, rather than a fixed list. |
 

@@ -4,9 +4,9 @@ Working notes for the Developer Dashboard fields. Not shipped in the extension p
 
 ## Single purpose
 
-> SwissDev.tools Dev Helper is a web development debugging toolkit: it lets developers see which domains are consuming request time, define rules to rewrite/redirect URLs, override headers, route traffic through a proxy, mock API responses, inject CSS, and get notified the moment a matching request completes (a watchdog rule) — all for pages they are actively developing or testing against. It also includes a small relay, scoped only to swissdev.tools (the free browser-based dev-tool site from the same developer), that lets that site's own tools bypass CORS and mixed-content restrictions when the user is testing against their own local/dev servers.
+> SwissDev.tools Dev Helper is a web development debugging toolkit: it lets developers see which domains are consuming request time, define rules to rewrite/redirect URLs, override headers, route traffic through a proxy, mock API responses, inject CSS, and get notified the moment a matching request completes (a watchdog rule), and inspect a page's API requests in a DevTools panel that checks them for common problems (repeated calls, N+1, slow or failing endpoints, leaked tokens) — all for pages they are actively developing or testing against. It also includes a small relay, scoped only to swissdev.tools (the free browser-based dev-tool site from the same developer), that lets that site's own tools bypass CORS and mixed-content restrictions when the user is testing against their own local/dev servers.
 
-Everything in the extension serves that one purpose (inspecting and locally modifying network behavior for development/debugging). If a reviewer pushes back on "single purpose" because of the number of features, the fallback framing is: all four rule types, profiling, and the swissdev.tools relay are different facets of the same activity — controlling and observing network requests during development — not unrelated features bolted together. If a reviewer questions the swissdev.tools branding on an otherwise general-purpose extension: the extension is built by the same developer as swissdev.tools and works standalone on any site without it — the name and relay are a deliberate cross-promotion between two tools from the same author, not a restriction of scope.
+Everything in the extension serves that one purpose (inspecting and locally modifying network behavior for development/debugging). If a reviewer pushes back on "single purpose" because of the number of features, the fallback framing is: all four rule types, profiling, the DevTools panel with its Health checks and AI review of those findings, and the swissdev.tools relay are different facets of the same activity — controlling and observing network requests during development — not unrelated features bolted together. If a reviewer questions the swissdev.tools branding on an otherwise general-purpose extension: the extension is built by the same developer as swissdev.tools and works standalone on any site without it — the name and relay are a deliberate cross-promotion between two tools from the same author, not a restriction of scope.
 
 ## Permission justifications
 
@@ -24,8 +24,7 @@ Paste one of these into the corresponding field in the dashboard's Permissions t
 **proxy**
 > Used to apply a PAC script compiled from the user's Proxy Rules, so requests matching a rule's URL pattern are routed through the proxy server they configured for that rule, while everything else continues direct.
 
-**tabs**
-> Used to identify the active tab and its URL so the extension can determine which of the user's rules apply to that page, and to deliver script/mock rule updates to the correct tab.
+**tabs** — no longer requested (since 3.8.1). The extension only reads a tab's URL to pick which script/mock rules apply, and `<all_urls>` host access already allows that; opening a tab, querying tabs by URL and messaging a content script need no permission. If the Dashboard still lists a justification field for it, it's from the previous version's manifest and disappears with this upload.
 
 **notifications**
 > Used to show a desktop notification when a user-defined Watchdog rule matches a completed request (e.g. an error status code, or a specific endpoint), so they don't have to keep the Network tab open and watch it themselves.
@@ -87,14 +86,28 @@ Why: the most searched-for thing this extension does is let a browser page call 
 > - **Inject** a CSS stylesheet into matching pages.
 > - **Watch** for a matching request — a webhook landing, an intermittent 500 — and get a desktop notification.
 > - **Profile** which domains are taking the most request time.
+> - **Inspect** a page's API requests and responses in a SwissDev panel in Chrome DevTools, and open any of them in the swissdev.tools HTTP client, JSON viewer, JWT decoder or Diff in one click.
+> - **Check** that traffic for common problems — the same call made twice, one call per item (N+1), slow or failing endpoints, large or uncompressed payloads, tokens in URLs or sent to other sites — each with the requests behind it and how to fix it. **AI review** explains the findings with Chrome's built-in on-device model, or, if you choose, with the swissdev.tools AI.
 >
 > **Private by design:** your rules and captured data stay on your device. The extension collects, transmits and sells nothing, has no account, and runs no remote code. The swissdev.tools relay only answers swissdev.tools itself.
 
 Length check before pasting: `printf %s "<text>" | wc -m`.
 
+## Reviewer notes for 3.8.1 (paste into "Notes for the reviewer" if the form has one)
+
+> What changed since 3.3.0 (the last version submitted):
+> - A "SwissDev" panel in Chrome DevTools (devtools_page): the inspected tab's requests and responses, read through chrome.devtools.network only while DevTools is open, kept in memory. Buttons open a request in a swissdev.tools tool (HTTP client, JSON viewer, JWT decoder, Diff) with a one-time code; nothing is sent until the user clicks.
+> - A "Health" view in that panel: fixed checks over those requests (duplicate calls, N+1, slow/failing endpoints, large payloads, missing caching, tokens in URLs). Runs locally; no network requests.
+> - "AI review": opens an extension page with the findings (no headers, bodies or query values). "Explain" uses Chrome's built-in Prompt API (Gemini Nano, on device). "Ask SwissDev.tools AI" opens swissdev.tools, which asks its own AI with host names replaced; the extension itself makes no request for this.
+> - The "tabs" permission was removed; it was not needed with the existing host access.
+> - No remote code; no new permissions.
+>
+> To try it: install, open any site, open DevTools → "SwissDev" tab, reload the page, click a request, then "Health" and "AI review".
+
 ## Assets still needed before submission
 
 - [x] Screenshot, 1280×800, 24-bit PNG (no alpha): `store-assets/screenshot-mock-rules.png`. Rendered from the real, currently-shipping `popup.html`/`popup.css`/`popup.js` (a `chrome.*` shim feeds it sample Mock Rules data — see the render pipeline for how) — replaces an earlier version made before several restyle commits, which had drifted out of sync with the actual UI. Still not a live capture, so swap for one once you've clicked through the extension yourself, or add more (e.g. Profiling tab with live data) alongside it.
+- [x] Screenshots of the DevTools features (3.6–3.8), same pipeline (real `panel.html`/`ai.html` code, sample traffic for a made-up `example.com` app, headless Chrome, 1280×800 RGB): `store-assets/screenshot-devtools-requests.png` (Requests view with a JSON response), `screenshot-devtools-health.png` (Health findings), `screenshot-ai-review.png` (AI review tab with an answer). Suggested Store order: DevTools requests, Health, AI review, swissdev integration, mock rules, profiling — the first one is the listing's thumbnail.
 - [ ] Optional small promo tile (440×280) and marquee (1400×560) if you want better placement.
 - [ ] A Chrome Web Store developer account ($5 one-time registration fee if not already registered) — requires payment details, so this has to be done by you directly.
 - [ ] Fill out the Developer Dashboard fields using the text above — requires your Google account login, so this also has to be done by you directly.

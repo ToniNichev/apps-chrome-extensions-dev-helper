@@ -107,7 +107,7 @@
 	/* ── Markdown: the small part a model's answer uses. Built from DOM
 	   nodes and textContent, so nothing in the answer is read as HTML. ── */
 	function inline(parent, text) {
-		const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
+		const pattern = /(`[^`]+`|\*\*(?:[^*`]|`[^`]*`)+\*\*|\*[^*\s][^*]*\*)/g;
 		let last = 0;
 		let match;
 		while ((match = pattern.exec(text))) {
@@ -115,9 +115,16 @@
 				parent.appendChild(document.createTextNode(text.slice(last, match.index)));
 			}
 			const token = match[0];
-			const node = document.createElement(token[0] === "`" ? "code" : token[1] === "*" ? "strong" : "em");
-			node.textContent = token[0] === "`" ? token.slice(1, -1) : token[1] === "*" ? token.slice(2, -2) : token.slice(1, -1);
-			parent.appendChild(node);
+			if (token[0] === "`") {
+				const code = document.createElement("code");
+				code.textContent = token.slice(1, -1);
+				parent.appendChild(code);
+			} else {
+				// bold or italic text can hold `code` of its own
+				const node = document.createElement(token[1] === "*" ? "strong" : "em");
+				inline(node, token[1] === "*" ? token.slice(2, -2) : token.slice(1, -1));
+				parent.appendChild(node);
+			}
 			last = match.index + token.length;
 		}
 		if (last < text.length) {
@@ -136,23 +143,30 @@
 		}
 		for (let i = 0; i < lines.length; i++) {
 			const line = lines[i];
-			const fence = /^\s*```\s*([\w+-]*)/.exec(line);
+			const fence = /^(\s*)```\s*([\w+-]*)/.exec(line);
 			if (fence) {
-				close();
+				paragraph = null; // a code block inside a list item leaves the list open, so numbering carries on
 				const code = [];
+				// a fence indented under a list item: its lines carry that indent too
+				const indent = new RegExp("^ {0," + fence[1].length + "}");
 				i++;
 				while (i < lines.length && !/^\s*```/.test(lines[i])) {
-					code.push(lines[i]);
+					code.push(lines[i].replace(indent, ""));
 					i++;
 				}
 				const pre = document.createElement("pre");
 				const codeEl = document.createElement("code");
 				codeEl.textContent = code.join("\n");
-				if (fence[1]) {
-					pre.dataset.lang = fence[1];
+				if (fence[2]) {
+					pre.dataset.lang = fence[2];
 				}
 				pre.appendChild(codeEl);
-				container.appendChild(pre);
+				if (list && fence[1]) {
+					list.lastElementChild.appendChild(pre);
+				} else {
+					list = null;
+					container.appendChild(pre);
+				}
 				continue;
 			}
 			const heading = /^(#{1,4})\s+(.*)$/.exec(line);
