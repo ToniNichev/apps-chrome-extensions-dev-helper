@@ -90,14 +90,29 @@
 
 	function resolveRequestUrl(input) {
 		if (typeof input === "string") {
-			return input;
+			return absoluteUrl(input);
 		}
 
 		if (input && typeof input === "object" && typeof input.url === "string") {
-			return input.url;
+			return input.url; // a Request's url is already absolute
+		}
+
+		if (input && typeof input === "object" && typeof input.href === "string") {
+			return input.href; // a URL object
 		}
 
 		return "";
+	}
+
+	/* Rules are matched against the full URL, as the "Every request" mocks and
+	   Chrome see it: a page calling fetch("/api/graphql") must still match
+	   ^https://site/api/graphql$. */
+	function absoluteUrl(url) {
+		try {
+			return new URL(url, window.location.href).href;
+		} catch (error) {
+			return url;
+		}
 	}
 
 	function resolveRequestMethod(input, init) {
@@ -155,7 +170,7 @@
 
 		OriginalXHR.prototype.open = function(method, url) {
 			this.__devHelperMockMethod = String(method || "GET").toUpperCase();
-			this.__devHelperMockUrl = String(url == null ? "" : url);
+			this.__devHelperMockUrl = absoluteUrl(String(url == null ? "" : url));
 			this.__devHelperMockRule = null;
 			return originalOpen.apply(this, arguments);
 		};
