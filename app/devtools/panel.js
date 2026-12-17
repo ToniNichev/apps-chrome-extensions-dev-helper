@@ -52,6 +52,12 @@
 	} catch (error) {
 		applyTheme(null);
 	}
+	// An open panel follows the site's theme too, not just a new one
+	chrome.storage.onChanged.addListener(function(changes, areaName) {
+		if (areaName === "local" && changes[THEME_STORAGE_KEY]) {
+			applyTheme(changes[THEME_STORAGE_KEY].newValue);
+		}
+	});
 
 	/* ── Store hand-over (see devtools.js) ── */
 	window.sdtAttach = function(given) {

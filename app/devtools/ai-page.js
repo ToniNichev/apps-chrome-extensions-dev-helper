@@ -11,11 +11,22 @@
 	let answer = "";
 	let running = null; // AbortController of the answer being written
 
+	function applyTheme(theme) {
+		if (theme && theme !== "dark") {
+			document.documentElement.setAttribute("data-theme", theme);
+		} else {
+			document.documentElement.removeAttribute("data-theme");
+		}
+	}
+
 	try {
 		chrome.storage.local.get(THEME_STORAGE_KEY, function(result) {
-			const theme = result && result[THEME_STORAGE_KEY];
-			if (theme && theme !== "dark") {
-				document.documentElement.setAttribute("data-theme", theme);
+			applyTheme(result && result[THEME_STORAGE_KEY]);
+		});
+		// follows a theme change on the site while this tab is open
+		chrome.storage.onChanged.addListener(function(changes, areaName) {
+			if (areaName === "local" && changes[THEME_STORAGE_KEY]) {
+				applyTheme(changes[THEME_STORAGE_KEY].newValue);
 			}
 		});
 	} catch (error) {
