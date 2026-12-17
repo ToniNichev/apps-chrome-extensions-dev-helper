@@ -450,12 +450,12 @@ function renderRewriteRule(rule) {
 		'<article class="rule-card" data-rule-type="rewrite" data-rule-id="' + escapeHtml(rule.id) + '">',
 		renderRuleHead(rule),
 		'<div class="rule-grid">',
-		renderTextField("Name", "name", rule.name),
+		renderTextField("Name", "name", rule.name, "full-span"),
+		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "span-5", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderRegexFlagsField(rule.regexFlags),
-		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "full-span", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderTextField("Replacement URL", "replacementUrl", rule.replacementUrl, "full-span"),
-		renderTextareaField("Request Headers", "requestHeaders", rule.requestHeaders),
-		renderTextareaField("Response Headers", "responseHeaders", rule.responseHeaders),
+		renderTextareaField("Request Headers", "requestHeaders", rule.requestHeaders, "span-3"),
+		renderTextareaField("Response Headers", "responseHeaders", rule.responseHeaders, "span-3"),
 		'<p class="hint full-span">These rules compile into MV3 dynamic DNR rules. Use regex capture groups in the match pattern if you want redirect substitutions in the replacement URL.</p>',
 		renderRuleIssues(issues),
 		"</div>",
@@ -470,15 +470,15 @@ function renderProxyRule(rule) {
 		'<article class="rule-card" data-rule-type="proxy" data-rule-id="' + escapeHtml(rule.id) + '">',
 		renderRuleHead(rule),
 		'<div class="rule-grid">',
-		renderTextField("Name", "name", rule.name),
+		renderTextField("Name", "name", rule.name, "full-span"),
+		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "span-5", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderRegexFlagsField(rule.regexFlags),
-		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "full-span", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderSelectField("Reach Proxy Via", "proxyScheme", rule.proxyScheme, [
 			["http", "Plain HTTP"],
 			["https", "Secure (HTTPS)"]
-		]),
-		renderTextField("Proxy Host", "proxyLocation", rule.proxyLocation),
-		renderTextField("Proxy Port", "proxyPort", rule.proxyPort),
+		], "span-2"),
+		renderTextField("Proxy Host", "proxyLocation", rule.proxyLocation, "span-3"),
+		renderTextField("Proxy Port", "proxyPort", rule.proxyPort, "span-1"),
 		'<p class="hint full-span">Compiled into one PAC script covering every active Proxy rule, evaluated by Chrome per-connection — only requests matching this rule\'s pattern go through this proxy; everything else goes direct. An empty Match URL Regex matches every request. If multiple active rules could match the same URL, the first one (in the order shown here) wins.</p>',
 		renderRuleIssues(issues),
 		"</div>",
@@ -493,14 +493,14 @@ function renderScriptRule(rule) {
 		'<article class="rule-card" data-rule-type="script" data-rule-id="' + escapeHtml(rule.id) + '">',
 		renderRuleHead(rule),
 		'<div class="rule-grid">',
-		renderTextField("Name", "name", rule.name),
+		renderTextField("Name", "name", rule.name, "full-span"),
+		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "span-5", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderRegexFlagsField(rule.regexFlags),
-		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "full-span", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderSelectField("Inject Into", "injectInto", rule.injectInto, [
 			["head", "Head"],
 			["body", "Body"]
-		]),
-		renderTextField("CSS URL", "source", rule.source, "full-span"),
+		], "span-2"),
+		renderTextField("CSS URL", "source", rule.source, "span-4"),
 		'<p class="hint full-span">An absolute URL, or a bundled extension asset URL like <code>' + escapeHtml(chrome.runtime.getURL("app/injected/")) + "your-file.css</code>.</p>",
 		renderRuleIssues(issues),
 		"</div>",
@@ -515,9 +515,9 @@ function renderMockRule(rule) {
 		'<article class="rule-card" data-rule-type="mock" data-rule-id="' + escapeHtml(rule.id) + '">',
 		renderRuleHead(rule),
 		'<div class="rule-grid">',
-		renderTextField("Name", "name", rule.name),
+		renderTextField("Name", "name", rule.name, "full-span"),
+		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "span-5", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderRegexFlagsField(rule.regexFlags),
-		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "full-span", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderSelectField("Method", "method", rule.method, [
 			["ANY", "Any"],
 			["GET", "GET"],
@@ -525,14 +525,14 @@ function renderMockRule(rule) {
 			["PUT", "PUT"],
 			["PATCH", "PATCH"],
 			["DELETE", "DELETE"]
-		]),
+		], "span-2"),
+		renderTextField("Status", "status", rule.status, "span-1"),
 		renderSelectField("Applies to", "scope", rule.scope || "page", [
 			["page", "The page’s fetch() / XHR"],
 			["network", "Every request (scripts, CSS, images…)"]
-		]),
-		renderTextField("Status Code", "status", rule.status),
-		renderTextareaField("Response Headers", "responseHeaders", rule.responseHeaders),
-		renderTextareaField("Response Body", "responseBody", rule.responseBody),
+		], "span-3"),
+		renderTextareaField("Response Headers", "responseHeaders", rule.responseHeaders, "full-span"),
+		renderTextareaField("Response Body", "responseBody", rule.responseBody, "full-span"),
 		rule.scope === "network"
 			? '<p class="hint full-span"><strong>Every request:</strong> Chrome answers any matching request — a script, stylesheet, image, font, iframe or fetch — with the body, as a <code>data:</code> URL. Only the <code>content-type</code> line of Response Headers is used; the status is always 200 and other headers are dropped. Top-level page loads are left alone. Needs a Match URL regex.</p>'
 			: '<p class="hint full-span">Set a <code>content-type</code> line in Response Headers (e.g. <code>content-type: application/json</code>) to control how the body is interpreted. Mocking intercepts the page’s own <code>fetch()</code> and XHR calls directly, so the status and every header apply. For scripts, styles or images, choose <strong>Every request</strong>.</p>',
@@ -549,9 +549,9 @@ function renderWatchdogRule(rule) {
 		'<article class="rule-card" data-rule-type="watchdog" data-rule-id="' + escapeHtml(rule.id) + '">',
 		renderRuleHead(rule),
 		'<div class="rule-grid">',
-		renderTextField("Name", "name", rule.name),
+		renderTextField("Name", "name", rule.name, "full-span"),
+		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "span-5", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderRegexFlagsField(rule.regexFlags),
-		renderTextField("Match URL Regex", "matchUrl", rule.matchUrl, "full-span", !isValidRegex(rule.matchUrl, rule.regexFlags)),
 		renderSelectField("Method", "method", rule.method, [
 			["ANY", "Any"],
 			["GET", "GET"],
@@ -559,8 +559,8 @@ function renderWatchdogRule(rule) {
 			["PUT", "PUT"],
 			["PATCH", "PATCH"],
 			["DELETE", "DELETE"]
-		]),
-		renderTextField("Status Filter", "status", rule.status, "", !isValidStatusFilter(rule.status)),
+		], "span-3"),
+		renderTextField("Status Filter", "status", rule.status, "span-3", !isValidStatusFilter(rule.status)),
 		'<p class="hint full-span">Status Filter accepts <code>ANY</code>, an exact code like <code>404</code>, or a class like <code>4xx</code>/<code>5xx</code>. A match fires a desktop notification (throttled to once per 5s per rule) and a toolbar badge count, whether or not Profiling is turned on.</p>',
 		renderRuleIssues(issues),
 		"</div>",
@@ -586,18 +586,18 @@ function renderTextField(label, field, value, className, isInvalid) {
 	].join("");
 }
 
-function renderTextareaField(label, field, value) {
+function renderTextareaField(label, field, value, className) {
 	return [
-		'<div class="field">',
+		'<div class="field ' + (className || "") + '">',
 		"<label>" + escapeHtml(label) + "</label>",
 		'<textarea data-field="' + escapeHtml(field) + '">' + escapeHtml(value || "") + "</textarea>",
 		"</div>"
 	].join("");
 }
 
-function renderSelectField(label, field, selectedValue, options) {
+function renderSelectField(label, field, selectedValue, options, className) {
 	return [
-		'<div class="field">',
+		'<div class="field ' + (className || "") + '">',
 		"<label>" + escapeHtml(label) + "</label>",
 		'<select data-field="' + escapeHtml(field) + '">',
 		options.map(function(option) {
@@ -609,7 +609,7 @@ function renderSelectField(label, field, selectedValue, options) {
 }
 
 function renderRegexFlagsField(value) {
-	return renderTextField("Regex Flags", "regexFlags", value, "");
+	return renderTextField("Flags", "regexFlags", value, "span-1");
 }
 
 function renderRuleIssues(issues) {

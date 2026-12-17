@@ -682,13 +682,27 @@ textarea {
 	color: var(--danger);
 }
 
+/* Six columns, so each field gets a width that fits what goes in it: a
+   regex next to its two-letter flags, a status code next to its method.
+   A field without a span class takes half a row. */
 .rule-grid {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: repeat(6, minmax(0, 1fr));
 	gap: 12px;
 }
 
-.full-span {
+.rule-grid > * {
+	grid-column: span 3;
+}
+
+.rule-grid > .span-1 { grid-column: span 1; }
+.rule-grid > .span-2 { grid-column: span 2; }
+.rule-grid > .span-3 { grid-column: span 3; }
+.rule-grid > .span-4 { grid-column: span 4; }
+.rule-grid > .span-5 { grid-column: span 5; }
+
+.full-span,
+.rule-grid > .full-span {
 	grid-column: 1 / -1;
 }
 
@@ -747,10 +761,23 @@ textarea {
 	resize: vertical;
 }
 
+/* a few header lines, then the body: the one field that holds a whole document */
+.rule-card[data-rule-type="mock"] textarea[data-field="responseHeaders"] {
+	min-height: 64px;
+}
+
+.rule-card[data-rule-type="mock"] textarea[data-field="responseBody"] {
+	min-height: 180px;
+}
+
 input[data-field="matchUrl"],
+input[data-field="regexFlags"],
 input[data-field="replacementUrl"],
 input[data-field="source"],
-input[data-field="proxyLocation"] {
+input[data-field="proxyLocation"],
+textarea[data-field="requestHeaders"],
+textarea[data-field="responseHeaders"],
+textarea[data-field="responseBody"] {
 	font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 	font-size: 12px;
 }
