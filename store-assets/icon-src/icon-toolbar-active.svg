@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 12 76 76">
+  <!-- toolbar icon: the swissdev.tools favicon's brackets and cross, no tile -->
+  <path d="M38 24 L18 50 L38 76" stroke="#9D6BF0" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M62 24 L82 50 L62 76" stroke="#9D6BF0" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="46" y="42" width="8" height="16" fill="#9D6BF0"/>
+  <rect x="42" y="46" width="16" height="8" fill="#9D6BF0"/>
+</svg>

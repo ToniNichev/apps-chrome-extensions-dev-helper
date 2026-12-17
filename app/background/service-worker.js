@@ -54,8 +54,10 @@ const ALLOWED_EXTERNAL_ORIGINS = ["https://swissdev.tools"];
 const THEME_STORAGE_KEY = "sdtTheme";
 const ALLOWED_THEMES = ["dark", "terminal", "light", "nord", "gruvbox", "synthwave", "slate", "solarized-light", "github-light", "one-light", "high-contrast", "paper"];
 
-const NORMAL_ICON = { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" };
-const ACTIVE_ICON = { "16": "icons/icon-active-16.png", "32": "icons/icon-active-32.png", "48": "icons/icon-active-48.png", "128": "icons/icon-active-128.png" };
+/* Toolbar only: the red glyph, purple while relaying. The dark tile (icons/iconN.png) is the
+   Store / extensions-page icon. Sources: store-assets/icon-src/. */
+const NORMAL_ICON = { "16": "icons/toolbar-16.png", "32": "icons/toolbar-32.png" };
+const ACTIVE_ICON = { "16": "icons/toolbar-active-16.png", "32": "icons/toolbar-active-32.png" };
 let activeProxyRequestCount = 0;
 
 /* Set-Cookie captured for relayed requests, keyed by webRequest requestId

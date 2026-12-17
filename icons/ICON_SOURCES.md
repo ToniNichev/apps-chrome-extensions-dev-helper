@@ -1,25 +1,15 @@
-## Required icon files
+## Icons
 
-This extension expects the following PNGs to exist for local loading and Chrome Web Store packaging:
+Two designs, both from swissdev.tools' favicon (code brackets + Swiss cross):
 
-- `icons/icon16.png` (16x16)
-- `icons/icon32.png` (32x32)
-- `icons/icon48.png` (48x48)
-- `icons/icon128.png` (128x128)
+- `icon16/32/48/128.png` — **dark tile** (`#2A2D34`, white glyph). The manifest `icons`: Chrome Web Store, `chrome://extensions`, notifications. `icon128.png` is the tile at 96×96 with 16 px of transparent padding, as the Store asks.
+- `toolbar-16/32.png` — **red glyph** (`#E63946`), no tile. The toolbar button (`action.default_icon`) and the DevTools panel tab.
+- `toolbar-active-16/32.png` — the glyph in purple (`#9D6BF0`), shown while the relay is fetching for swissdev.tools (`ACTIVE_ICON` in the service worker).
 
-### Notes
-
-- Use **PNG** (not SVG) for best compatibility with the Chrome Web Store pipeline.
-- Keep the artwork high-contrast; small sizes should remain readable.
-
-### Source
-
-Rasterized from swissdev.tools' own favicon
-(`assets/favicon.svg` in the swissdev.tools repo — code brackets + Swiss
-cross on red, `#E63946`) at 512×512, then downscaled to each required
-size. Regenerate with:
+Sources: `store-assets/icon-src/*.svg` (not shipped in the zip). Rasterize with a transparent background — `qlmanage` paints white corners. Headless Chrome works:
 
 ```
-qlmanage -t -s 512 -o . assets/favicon.svg   # -> favicon.svg.png
-sips -z <N> <N> favicon.svg.png --out icon<N>.png   # for N in 16 32 48 128
+chrome --headless=new --default-background-color=00000000 --window-size=600,700 --screenshot=out.png page.html
 ```
+
+(a page with the SVG as a 512×512 `<img>`), then crop to 512×512 and downscale with Lanczos.

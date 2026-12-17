@@ -36,7 +36,7 @@
 	});
 
 	// Paths from the extension root: a leading "/" means the same whichever way Chrome resolves them.
-	chrome.devtools.panels.create("SwissDev", "/icons/icon32.png", "/app/devtools/panel.html", function(panel) {
+	chrome.devtools.panels.create("SwissDev", "/icons/toolbar-32.png", "/app/devtools/panel.html", function(panel) {
 		panel.onShown.addListener(function(panelWindow) {
 			// whichever of the two runs first, panel.js's load or this, hands the store over (see sdtAttach)
 			panelWindow.sdtStore = store;
