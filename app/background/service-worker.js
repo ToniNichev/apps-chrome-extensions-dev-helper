@@ -838,7 +838,8 @@ function compileMatcher(pattern, flags) {
 
 	let regex;
 	try {
-		regex = new RegExp(pattern, flags || "");
+		// g/y dropped: test() would resume from the last match and miss every other URL
+		regex = new RegExp(pattern, String(flags || "").replace(/[gy]/g, ""));
 	} catch (error) {
 		console.warn("Invalid rule regex", pattern, error);
 		return function() {

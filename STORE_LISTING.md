@@ -93,7 +93,7 @@ Why: the most searched-for thing this extension does is let a browser page call 
 
 Length check before pasting: `printf %s "<text>" | wc -m`.
 
-## Reviewer notes for 3.8.2 (paste into "Notes for the reviewer" if the form has one)
+## Reviewer notes for 3.8.3 (paste into "Notes for the reviewer" if the form has one)
 
 > What changed since 3.3.0 (the last version submitted):
 > - A "SwissDev" panel in Chrome DevTools (devtools_page): the inspected tab's requests and responses, read through chrome.devtools.network only while DevTools is open, kept in memory. Buttons open a request in a swissdev.tools tool (HTTP client, JSON viewer, JWT decoder, Diff) with a one-time code; nothing is sent until the user clicks.

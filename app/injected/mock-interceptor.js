@@ -55,7 +55,9 @@
 		}
 
 		try {
-			return new RegExp(pattern, flags || "");
+			// without g/y: with them test() resumes from the last match, so a rule
+			// (default flags "gi") matched every other request
+			return new RegExp(pattern, String(flags || "").replace(/[gy]/g, ""));
 		} catch (error) {
 			return null;
 		}
